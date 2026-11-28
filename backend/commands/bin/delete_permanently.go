@@ -10,8 +10,8 @@ import (
 )
 
 // delete_permanently.go — destroy binned requests forever. Not undoable.
-// The destroyed requests are also cut out of every request.delete step, so
-// no later undo or redo brings them back.
+// Every request.delete step holding a destroyed request is dropped too, or
+// undoing it would bring the request back from its stored copy.
 
 type DeletePermanently struct{ tx *sql.Tx }
 
@@ -32,7 +32,7 @@ func (c DeletePermanently) Run(input json.RawMessage) (any, error) {
 		return nil, nil
 	}
 
-	originalIDs := make([]int64, 0, len(in.BinIDs))
+	originalIDs := make([]any, 0, len(in.BinIDs))
 	for _, binID := range in.BinIDs {
 		var originalID int64
 		if err := c.tx.QueryRow(
@@ -43,7 +43,11 @@ func (c DeletePermanently) Run(input json.RawMessage) (any, error) {
 		originalIDs = append(originalIDs, originalID)
 	}
 
-	if err := forgetInUndoLog(c.tx, originalIDs); err != nil {
+	if _, err := c.tx.Exec(
+		`DELETE FROM undo_log WHERE command = 'request.delete' AND EXISTS (
+			SELECT 1 FROM json_each(undo_log.input, '$.ids') WHERE value IN (`+placeholders(len(originalIDs))+`))`,
+		originalIDs...,
+	); err != nil {
 		return nil, err
 	}
 
@@ -56,95 +60,6 @@ func (c DeletePermanently) Run(input json.RawMessage) (any, error) {
 		return nil, fmt.Errorf("deleting binned requests: %w", err)
 	}
 	return map[string]any{"deleted": len(in.BinIDs)}, nil
-}
-
-// forgetInUndoLog removes the requests from the input and snapshot of every
-// request.delete step, and drops a step left with none.
-func forgetInUndoLog(tx *sql.Tx, requestIDs []int64) error {
-	gone := map[int64]bool{}
-	for _, id := range requestIDs {
-		gone[id] = true
-	}
-
-	type step struct {
-		id              int64
-		input, snapshot string
-	}
-	rows, err := tx.Query(`SELECT id, input, snapshot FROM undo_log WHERE command = 'request.delete'`)
-	if err != nil {
-		return err
-	}
-	var steps []step
-	for rows.Next() {
-		var s step
-		if err := rows.Scan(&s.id, &s.input, &s.snapshot); err != nil {
-			rows.Close()
-			return err
-		}
-		steps = append(steps, s)
-	}
-	rows.Close()
-	if err := rows.Err(); err != nil {
-		return err
-	}
-
-	for _, s := range steps {
-		var input map[string]json.RawMessage
-		var ids []int64
-		if err := json.Unmarshal([]byte(s.input), &input); err != nil {
-			return fmt.Errorf("reading undo step %d: %w", s.id, err)
-		}
-		if err := json.Unmarshal(input["ids"], &ids); err != nil {
-			return fmt.Errorf("reading undo step %d: %w", s.id, err)
-		}
-		kept := make([]int64, 0, len(ids))
-		for _, id := range ids {
-			if !gone[id] {
-				kept = append(kept, id)
-			}
-		}
-		if len(kept) == len(ids) {
-			continue
-		}
-		if len(kept) == 0 {
-			if _, err := tx.Exec(`DELETE FROM undo_log WHERE id = ?`, s.id); err != nil {
-				return err
-			}
-			continue
-		}
-
-		var saved []map[string]json.RawMessage
-		if err := json.Unmarshal([]byte(s.snapshot), &saved); err != nil {
-			return fmt.Errorf("reading undo step %d: %w", s.id, err)
-		}
-		keptSaved := make([]map[string]json.RawMessage, 0, len(saved))
-		for _, one := range saved {
-			var req struct {
-				ID int64 `json:"id"`
-			}
-			if err := json.Unmarshal(one["request"], &req); err != nil {
-				return fmt.Errorf("reading undo step %d: %w", s.id, err)
-			}
-			if !gone[req.ID] {
-				keptSaved = append(keptSaved, one)
-			}
-		}
-
-		input["ids"], _ = json.Marshal(kept)
-		newInput, err := json.Marshal(input)
-		if err != nil {
-			return err
-		}
-		newSnapshot, err := json.Marshal(keptSaved)
-		if err != nil {
-			return err
-		}
-		if _, err := tx.Exec(`UPDATE undo_log SET input = ?, snapshot = ? WHERE id = ?`,
-			string(newInput), string(newSnapshot), s.id); err != nil {
-			return err
-		}
-	}
-	return nil
 }
 
 func placeholders(n int) string {

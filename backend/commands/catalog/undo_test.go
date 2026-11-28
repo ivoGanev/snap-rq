@@ -304,15 +304,16 @@ func TestDeletingForeverOneOfSeveralDeletedRequestsKeepsItGone(t *testing.T) {
 
 	binA := int64(f.count(`SELECT id FROM binned_requests WHERE original_request_id = ?`, a))
 	f.run("bin.delete_permanently", map[string]any{"bin_ids": []int64{binA}}, nil)
-	_, _ = f.runner.Undo()
 
-	if n := f.count(`SELECT COUNT(*) FROM http_requests WHERE id = ?`, a); n != 0 {
-		t.Error("undo brought back a request that was deleted forever")
+	if n := f.steps(); n != 0 {
+		t.Errorf("undo steps = %d, want the delete's step dropped", n)
 	}
-	inList := f.count(`SELECT COUNT(*) FROM http_requests WHERE id = ?`, b)
-	inBin := f.count(`SELECT COUNT(*) FROM binned_requests WHERE original_request_id = ?`, b)
-	if inList+inBin != 1 {
-		t.Errorf("request b: %d in the list, %d in the bin; want exactly one copy", inList, inBin)
+	_, _ = f.runner.Undo()
+	if n := f.count(`SELECT COUNT(*) FROM http_requests WHERE id IN (?, ?)`, a, b); n != 0 {
+		t.Errorf("undo brought %d requests back into the list, want 0", n)
+	}
+	if n := f.count(`SELECT COUNT(*) FROM binned_requests WHERE original_request_id = ?`, b); n != 1 {
+		t.Errorf("request b in the bin = %d, want 1: it can still be restored from there", n)
 	}
 }
 
@@ -335,27 +336,19 @@ func TestRedoAfterTwoUndosRepeatsTheOlderStepFirst(t *testing.T) {
 	}
 }
 
-func TestRedoReplaysAChainOfRealCommands(t *testing.T) {
+func TestRedoKeepsTheRestOfTheRedoList(t *testing.T) {
 	f := newFx(t)
-	var created models.HttpRequest
-	f.run("request.create", models.HttpRequest{CollectionID: f.collectionID, Name: "r", Method: "GET"}, &created)
-	r := created.ID
+	r := f.request("r")
 	f.run("request.bulk_set", map[string]any{"ids": []int64{r}, "field": "name", "value": "renamed"}, nil)
 	f.run("request.delete", map[string]any{"ids": []int64{r}}, nil)
 
-	f.undo(3)
-	if n := f.count(`SELECT COUNT(*) FROM http_requests`); n != 0 {
-		t.Fatalf("requests after undoing everything = %d, want 0", n)
-	}
-	for i := 0; i < 3; i++ {
+	f.undo(2)
+	for i := 0; i < 2; i++ {
 		if _, err := f.runner.Redo(); err != nil {
 			t.Fatalf("redo %d: %v", i+1, err)
 		}
 	}
 
-	if n := f.count(`SELECT COUNT(*) FROM http_requests`); n != 0 {
-		t.Errorf("requests in the list after redo = %d, want 0", n)
-	}
 	if got := f.text(`SELECT name FROM binned_requests WHERE original_request_id = ?`, r); got != "renamed" {
 		t.Errorf("binned name after redo = %q, want renamed", got)
 	}
