@@ -158,7 +158,6 @@
     [class.is-resizing]="isResizingColumn()"
     [class.is-reordering]="reorderDrag() !== null"
     [class.is-multi-selecting]="selectedRowIds().size > 1"
-    [class.has-usage]="showUsage()"
     [style.--method-col-width]="methodColumnWidthCss()"
     [style.--name-col-width]="nameColumnWidthCss()"
     [style.--action-col-width]="'16px'"
@@ -227,19 +226,6 @@
           }
         </button>
       </div>
-      @if (showUsage()) {
-        <!-- Most used only, where the rows are already in usage order. -->
-        <div class="spreadsheet-header-cell spreadsheet-header-cell--usage">
-          <button
-            class="spreadsheet-header-button"
-            type="button"
-            title="How much each request is used lately"
-            disabled
-          >
-            <span>Usage</span>
-          </button>
-        </div>
-      }
     </div>
 
     <cdk-virtual-scroll-viewport
@@ -333,12 +319,6 @@
             <app-last-used-paw [hint]="pawHint()" />
           }
         </div>
-
-        @if (showUsage()) {
-          <div class="spreadsheet-cell spreadsheet-cell--usage">
-            <app-usage-meter [level]="usage()[req.id]?.level ?? null" />
-          </div>
-        }
       </div>
       }
       </ng-container>

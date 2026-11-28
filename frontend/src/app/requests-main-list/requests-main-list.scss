@@ -332,21 +332,7 @@
     var(--action-col-width, 44px)
     minmax(60px, var(--method-col-width, 100px))
     minmax(120px, var(--name-col-width, 200px))
-    minmax(120px, 1fr)
-    var(--usage-col-width,);
-}
-
-.spreadsheet-wrapper.has-usage {
-  --usage-col-width: 76px;
-}
-
-.spreadsheet-cell--usage {
-  justify-content: center;
-}
-
-.spreadsheet-header-cell--usage .spreadsheet-header-button {
-  justify-content: center;
-  padding: 0 var(--s-1);
+    minmax(120px, 1fr);
 }
 
 .spreadsheet-header {

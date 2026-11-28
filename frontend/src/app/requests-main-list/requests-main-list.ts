@@ -14,7 +14,6 @@ import { FavouritePickerDialog } from '../dialogs/favourite-picker-dialog/favour
 import { RestoreToCollectionDialog } from '../dialogs/restore-to-collection-dialog/restore-to-collection-dialog';
 import { CurlImportDialog } from '../dialogs/curl-import-dialog/curl-import-dialog';
 import { SendButton } from '../send-button/send-button';
-import { UsageMeter } from '../usage-meter/usage-meter';
 import { LastUsedPaw } from '../last-used-paw/last-used-paw';
 import { buildSearchIndex, filterRequests, queryWords, rankRequests } from '../core/request-search';
 import { DragSessionService } from '../core/services/drag-session.service';
@@ -98,7 +97,7 @@ const NAME_COLUMN_MIN_WIDTH = 120;
  */
 @Component({
   selector: 'app-requests-main-list',
-  imports: [CdkVirtualScrollViewport, CdkVirtualForOf, CdkFixedSizeVirtualScroll, RequestBottomDrawer, CodeEditor, Select, ScriptTabs, ScriptPickerDialog, FavouritePickerDialog, RestoreToCollectionDialog, CurlImportDialog, SendButton, UsageMeter, LastUsedPaw],
+  imports: [CdkVirtualScrollViewport, CdkVirtualForOf, CdkFixedSizeVirtualScroll, RequestBottomDrawer, CodeEditor, Select, ScriptTabs, ScriptPickerDialog, FavouritePickerDialog, RestoreToCollectionDialog, CurlImportDialog, SendButton, LastUsedPaw],
   templateUrl: './requests-main-list.html',
   styleUrl: './requests-main-list.scss',
   changeDetection: ChangeDetectionStrategy.OnPush,
@@ -152,10 +151,6 @@ export class RequestsMainList {
   /** Smart views keep their own order: their column headers don't sort. */
   readonly sortable = computed(() => this.state.view()?.sortable ?? true);
 
-  /** How much each request is used lately (the Usage column's levels). */
-  protected readonly usage = this.requestApi.usage;
-  /** The Usage column shows in the Most used view only. */
-  readonly showUsage = computed(() => this.state.smartView()?.kind === 'usage');
 
   /** Ticks each minute, so the smart views' day headings and "30+ days" stay true. */
   private readonly now = signal(Date.now());
