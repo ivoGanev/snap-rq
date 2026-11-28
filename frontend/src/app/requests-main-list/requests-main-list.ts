@@ -1097,6 +1097,8 @@ export class RequestsMainList {
     const cell = { requestId: req.id, column };
     this.selectedCell.set(cell);
     this.highlightedCell.set(highlight ? cell : null);
+    // However it became the selection (a click, opening a view, a restore), Shift+click ranges from it.
+    this.lastClickedRowId.set(req.id);
     this.syncWorkspaceSelection(req);
 
     this.rememberSelection(req.id);
@@ -1225,9 +1227,10 @@ export class RequestsMainList {
   }
 
   private selectRangeTo(req: HttpRequestSummary | HttpBinnedRequestSummary, column: ColumnKey): void {
-    const anchor = this.lastClickedRowId();
     const visible = this.filteredActiveRequests();
     const ids = visible.map((r) => r.id);
+    const clicked = this.lastClickedRowId();
+    const anchor = clicked !== null && ids.includes(clicked) ? clicked : (this.selectedCell()?.requestId ?? null);
     const anchorIndex = anchor !== null ? ids.indexOf(anchor) : -1;
     const targetIndex = ids.indexOf(req.id);
 

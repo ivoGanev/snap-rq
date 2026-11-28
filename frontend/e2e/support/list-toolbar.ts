@@ -279,4 +279,30 @@ export function listToolbarTests(): void {
     await page.evaluate(() => window.snaprq.workspace.requestSearchQuery.set('nothing matches this'));
     await expect(message).toBeVisible();
   });
+
+  test('Shift+click ranges from the request selected on opening a collection', async ({ page }) => {
+    await openApp(page);
+    const name = await seedCollection(page);
+    const second = await seedCollection(page);
+    await reopen(page, name);
+    await url(page, 'golf').click();
+
+    // Another collection: its first request is selected on opening.
+    await page.locator(`.group-list-item[data-item-kind="collection"][data-item-name="${second}"]`).dispatchEvent('click');
+    // Settled: the selection is this collection's first request, not the last one's.
+    await expect
+      .poll(() =>
+        page.evaluate(() => {
+          const { workspace, requests } = window.snaprq;
+          const ids = [...workspace.selectedIds()];
+          const r = ids.length === 1 ? requests.get(ids[0]) : undefined;
+          return r ? `${r.name}@${r.collection_id === workspace.selectedCollection()?.id}` : '';
+        }),
+      )
+      .toBe('alpha@true');
+    await url(page, 'charlie').click({ modifiers: ['Shift'] });
+    await expect
+      .poll(() => page.locator('.spreadsheet-row.is-selected .spreadsheet-cell--name').allInnerTexts())
+      .toEqual(['alpha', 'bravo', 'charlie']);
+  });
 }
