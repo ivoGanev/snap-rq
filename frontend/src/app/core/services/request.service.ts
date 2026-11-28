@@ -197,13 +197,13 @@ export class RequestApiService {
   }
 
   /** Moves a request to a different collection, appended to its order. */
-  async bulkUpdateBody(ids: number[], body: string, bodyType: string): Promise<void> {
-    await this.commands.execute('request.bulk_set', { ids, field: 'body', value: body });
-    await this.commands.execute('request.bulk_set', { ids, field: 'body_type', value: bodyType });
-  }
-
-  async bulkUpdateBodyForm(ids: number[], bodyForm: string): Promise<void> {
-    await this.commands.execute('request.bulk_set', { ids, field: 'body_form', value: bodyForm });
+  async bulkUpdateBody(ids: number[], body: string, bodyType: string, bodyForm: string): Promise<void> {
+    const changes = ids.flatMap((id) => [
+      { id, field: 'body', value: body },
+      { id, field: 'body_type', value: bodyType },
+      { id, field: 'body_form', value: bodyForm },
+    ]);
+    await this.commands.execute('request.edit_many', { changes });
   }
 
   async bulkUpdateName(ids: number[], name: string): Promise<void> {
