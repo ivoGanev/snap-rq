@@ -5,7 +5,12 @@
 @if (showHeader()) {
   <div class="column-header column-header--requests">
     @if (headerRequest(); as req) {
-      <div class="header-url-field">
+      <div
+        class="header-url-field"
+        [style.--method-col-width]="methodColumnWidthCss()"
+        [style.--name-col-width]="nameColumnWidthCss()"
+        [style.--action-col-width]="'16px'"
+      >
       <app-select
         class="header-method-select"
         aria-label="Method"
@@ -13,6 +18,17 @@
         [options]="methodOptions"
         [value]="req.method"
         (valueChange)="chooseMethod(req, $event)"
+      />
+      <input
+        #requestNameField
+        class="header-name-field"
+        type="text"
+        aria-label="Request name"
+        placeholder="Name"
+        [value]="req.name"
+        (keydown.enter)="requestNameField.blur()"
+        (keydown.escape)="requestNameField.value = req.name; requestNameField.blur(); $event.stopPropagation()"
+        (blur)="renameRequestTo(req, requestNameField.value, requestNameField)"
       />
       <div class="header-url-box">
         <app-code-editor
@@ -28,11 +44,88 @@
       </div>
       <app-send-button class="header-send" variant="primary" [requestId]="req.id" (send)="sendSelectedRequest($event)" />
       </div>
+    } @else if (selectedGroup(); as group) {
+      <div class="group-tools">
+        <input
+          #groupNameField
+          class="group-tools-name"
+          type="text"
+          aria-label="Group name"
+          [value]="group.name"
+          (keydown.enter)="groupNameField.blur()"
+          (keydown.escape)="groupNameField.value = group.name; groupNameField.blur(); $event.stopPropagation()"
+          (blur)="renameGroupTo(group, groupNameField.value, groupNameField)"
+        />
+        <div class="color-picker" aria-label="Group colour">
+          <button
+            class="color-dot color-dot--clear"
+            type="button"
+            title="No colour"
+            aria-label="No colour"
+            (click)="onGroupColorClick(group, null)"
+          >
+            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" aria-hidden="true">
+              <line x1="6" y1="6" x2="18" y2="18" />
+              <line x1="18" y1="6" x2="6" y2="18" />
+            </svg>
+          </button>
+          @for (color of colors; track color.slot) {
+            <button
+              class="color-dot"
+              [class.is-active]="group.color === color.slot"
+              type="button"
+              [style.--dot-color]="color.cssVar"
+              [title]="color.label"
+              [attr.aria-label]="color.label"
+              (click)="onGroupColorClick(group, color.slot)"
+            ></button>
+          }
+        </div>
+        <button class="selection-tool" type="button" title="Ungroup: keep the requests, remove the group" (click)="ungroupById(group.id)">
+          <svg viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><path d="M10.09 15.59 11.5 17l5-5-5-5-1.41 1.41L12.67 11H3v2h9.67l-2.58 2.59zM19 3H5c-1.11 0-2 .9-2 2v4h2V5h14v14H5v-4H3v4c0 1.1.89 2 2 2h14c1.1 0 2-.9 2-2V5c0-1.1-.9-2-2-2z" /></svg>
+          <span class="selection-tool-label">Ungroup</span>
+        </button>
+      </div>
+    } @else if (selectedRowIds().size > 1) {
+      <div class="selection-tools">
+        <span class="selection-count">{{ selectedRowIds().size }} selected</span>
+        @if (activeViewKind() === 'collection') {
+        <button class="selection-tool" type="button" title="Group (Ctrl+G)" (click)="groupSelection()">
+          <svg viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><path d="M20 6h-8l-2-2H4c-1.11 0-1.99.89-1.99 2L2 18c0 1.11.89 2 2 2h16c1.11 0 2-.89 2-2V8c0-1.11-.89-2-2-2zm-1 8h-3v3h-2v-3h-3v-2h3V9h2v3h3v2z" /></svg>
+          <span class="selection-tool-label">Group</span>
+        </button>
+          @if (selectionInGroup()) {
+        <button class="selection-tool" type="button" title="Remove from group" (click)="moveSelectionToGroup(null)">
+          <svg viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><path d="M10.09 15.59 11.5 17l5-5-5-5-1.41 1.41L12.67 11H3v2h9.67l-2.58 2.59zM19 3H5c-1.11 0-2 .9-2 2v4h2V5h14v14H5v-4H3v4c0 1.1.89 2 2 2h14c1.1 0 2-.9 2-2V5c0-1.1-.9-2-2-2z" /></svg>
+          <span class="selection-tool-label">Ungroup</span>
+        </button>
+          }
+        }
+        <button class="selection-tool" type="button" title="Move to collection…" (click)="openMoveCollectionModal()">
+          <svg viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><path d="M20 6h-8l-2-2H4c-1.1 0-1.99.9-1.99 2L2 18c0 1.1.9 2 2 2h16c1.1 0 2-.9 2-2V8c0-1.1-.9-2-2-2zm-6 12v-3h-4v-4h4V8l5 5-5 5z" /></svg>
+          <span class="selection-tool-label">Move</span>
+        </button>
+        <button class="selection-tool" type="button" title="Scripts…" (click)="openScriptPicker(selectedRequests())">
+          <svg viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><path d="M4 7v2c0 .55-.45 1-1 1H2v4h1c.55 0 1 .45 1 1v2c0 1.65 1.35 3 3 3h3v-2H7c-.55 0-1-.45-1-1v-2c0-1.3-.84-2.42-2-2.83v-.34C5.16 11.42 6 10.3 6 9V7c0-.55.45-1 1-1h3V4H7C5.35 4 4 5.35 4 7zm17 3c-.55 0-1-.45-1-1V7c0-1.65-1.35-3-3-3h-3v2h3c.55 0 1 .45 1 1v2c0 1.3.84 2.42 2 2.83v.34c-1.16.41-2 1.52-2 2.83v2c0 .55-.45 1-1 1h-3v2h3c1.65 0 3-1.35 3-3v-2c0-.55.45-1 1-1h1v-4h-1z" /></svg>
+          <span class="selection-tool-label">Scripts</span>
+        </button>
+        <button class="selection-tool" type="button" title="Add to favourites…" (click)="openFavouritePicker(selectedRequests())">
+          <svg viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><path d="M12 21.35l-1.45-1.32C5.4 15.36 2 12.28 2 8.5 2 5.42 4.42 3 7.5 3c1.74 0 3.41.81 4.5 2.09C13.09 3.81 14.76 3 16.5 3 19.58 3 22 5.42 22 8.5c0 3.78-3.4 6.86-8.55 11.54L12 21.35z" /></svg>
+          <span class="selection-tool-label">Favourite</span>
+        </button>
+        <button class="selection-tool" type="button" title="Duplicate" (click)="duplicateSelectedRequest()">
+          <svg viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><path d="M16 1H4c-1.1 0-2 .9-2 2v14h2V3h12V1zm3 4H8c-1.1 0-2 .9-2 2v14c0 1.1.9 2 2 2h11c1.1 0 2-.9 2-2V7c0-1.1-.9-2-2-2zm0 16H8V7h11v14z" /></svg>
+          <span class="selection-tool-label">Duplicate</span>
+        </button>
+        <button class="selection-tool selection-tool--danger" type="button" [title]="deleteLabel()" (click)="deleteSelectedRequests()">
+          <svg viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><path d="M6 19c0 1.1.9 2 2 2h8c1.1 0 2-.9 2-2V7H6v12zM19 4h-3.5l-1-1h-5l-1 1H5v2h14V4z" /></svg>
+          <span class="selection-tool-label">{{ deleteShortLabel() }}</span>
+        </button>
+      </div>
     } @else {
-      <span class="header-spacer"></span>
-    }
-    @if (selectedRowIds().size > 1) {
-      <span class="selection-count">{{ selectedRowIds().size }} selected</span>
+      <span class="header-spacer">
+        <span class="header-hint">Select a request</span>
+      </span>
     }
   </div>
 }
@@ -55,21 +148,19 @@
   }
 }
 
-@if (activeGroupName() && activeRequests().length > 0 && filteredActiveRequests().length === 0) {
+@if (activeGroupName() && activeRequests().length > 0 && displayRows().length === 0) {
   <div class="state-message">No requests match your search.</div>
 }
 
-@if (activeGroupName() && filteredActiveRequests().length > 0) {
+@if (activeGroupName() && displayRows().length > 0) {
   <div
     class="spreadsheet-wrapper"
-    [class.is-dragging]="isDragging()"
     [class.is-resizing]="isResizingColumn()"
     [class.is-reordering]="reorderDrag() !== null"
     [class.is-multi-selecting]="selectedRowIds().size > 1"
-    [class.has-usage]="showUsage()"
     [style.--method-col-width]="methodColumnWidthCss()"
     [style.--name-col-width]="nameColumnWidthCss()"
-    [style.--action-col-width]="canDragOut() ? '64px' : '44px'"
+    [style.--action-col-width]="'16px'"
   >
     <div class="spreadsheet-header">
       <div class="spreadsheet-header-cell spreadsheet-header-cell--action"></div>
@@ -135,19 +226,6 @@
           }
         </button>
       </div>
-      @if (showUsage()) {
-        <!-- Most used only, where the rows are already in usage order. -->
-        <div class="spreadsheet-header-cell spreadsheet-header-cell--usage">
-          <button
-            class="spreadsheet-header-button"
-            type="button"
-            title="How much each request is used lately"
-            disabled
-          >
-            <span>Usage</span>
-          </button>
-        </div>
-      }
     </div>
 
     <cdk-virtual-scroll-viewport
@@ -155,11 +233,37 @@
       [minBufferPx]="virtualMinBufferPx"
       [maxBufferPx]="virtualMaxBufferPx"
       class="spreadsheet-viewport"
-      (mousemove)="onViewportMouseMove($event)"
     >
       <ng-container *cdkVirtualFor="let row of displayRows(); trackBy: trackRow">
-      @if (row.kind === 'heading') {
-        <div class="spreadsheet-heading">
+      @if (row.kind === 'group') {
+        <div
+          class="spreadsheet-heading"
+          [class.is-group]="row.groupId !== null"
+          [class.is-selected]="row.groupId !== null && selectedGroupId() === row.groupId"
+          [class.has-color]="!!row.color"
+          [class.has-guide]="row.groupId !== null && !row.collapsed && row.count > 0"
+          [class.is-drop-target]="row.groupId !== null && dropIntoGroupId() === row.groupId"
+          [class.is-drag-source]="groupDrag()?.groupId === row.groupId"
+          [style.--row-color]="row.color"
+          (mousedown)="onGroupMouseDown(row, $event)"
+          (click)="onGroupClick(row)"
+          (contextmenu)="onGroupContextMenu(row, $event, groupContextMenu)"
+        >
+          <button
+            class="fold-toggle"
+            [class.is-collapsed]="row.collapsed"
+            type="button"
+            [attr.aria-expanded]="!row.collapsed"
+            [attr.aria-label]="(row.collapsed ? 'Expand ' : 'Collapse ') + row.label"
+            (click)="onFoldClick(row, $event)"
+          >
+            <svg viewBox="0 0 24 24" fill="currentColor" aria-hidden="true">
+              <path d="M7.41 8.59 12 13.17l4.59-4.58L18 10l-6 6-6-6z" />
+            </svg>
+          </button>
+          @if (row.color) {
+            <span class="group-dot" aria-hidden="true"></span>
+          }
           <span class="spreadsheet-heading-label">{{ row.label }}</span>
           <span class="spreadsheet-heading-count">{{ row.count }}</span>
         </div>
@@ -168,55 +272,21 @@
       <div
         class="spreadsheet-row"
         [class.is-selected]="rowState()[req.id]?.isSelected"
-        [class.is-active-drag-row]="dragStartRowId() === req.id"
         [class.is-reorder-source]="reorderDrag()?.request?.id === req.id"
         [class.is-dropped]="dropHighlightedId() === req.id"
         [class.has-color]="!!rowState()[req.id]?.colorVar"
-        [style.--row-color]="rowState()[req.id]?.colorVar"
+        [class.in-coloured-group]="!!rowState()[req.id]?.groupColor"
+        [class.is-nested]="row.depth === 1"
+        [class.is-last-in-group]="row.last"
+        [class.is-even]="row.even"
+        [style.--row-color]="rowState()[req.id]?.colorVar ?? rowState()[req.id]?.groupColor"
         [style.--row-tint]="rowState()[req.id]?.colorTint"
         (mousedown)="onRowMouseDown(req, $event)"
         (click)="onRowClick(req, $event, 'name')"
+        (dblclick)="openZenMode(req, $event)"
         (contextmenu)="onRowContextMenu(req, $event, rowContextMenu)"
       >
-        <div class="spreadsheet-cell spreadsheet-cell--action">
-          @if (canDragOut()) {
-            <button
-              class="drag-handle"
-              type="button"
-              title="Drag to reorder or move"
-              aria-label="Reorder or move request"
-              (mousedown)="onReorderHandleMouseDown(req, $event)"
-            >
-              <svg viewBox="0 0 24 24" fill="currentColor" aria-hidden="true">
-                <circle cx="12" cy="5" r="1.7" />
-                <circle cx="12" cy="12" r="1.7" />
-                <circle cx="12" cy="19" r="1.7" />
-              </svg>
-            </button>
-          }
-          @if (!state.showingBin() && selectedRowIds().size <= 1) {
-            <button
-              class="zen-mode-button"
-              type="button"
-              (click)="openZenMode(req, $event)"
-              aria-label="Open edit mode"
-            >
-              <svg
-                viewBox="0 0 24 24"
-                fill="none"
-                stroke="currentColor"
-                stroke-width="2"
-                stroke-linecap="round"
-                stroke-linejoin="round"
-                aria-hidden="true"
-              >
-                <path
-                  d="M8 3H5a2 2 0 0 0-2 2v3m18 0V5a2 2 0 0 0-2-2h-3m0 18h3a2 2 0 0 0 2-2v-3M3 16v3a2 2 0 0 0 2 2h3"
-                />
-              </svg>
-            </button>
-          }
-        </div>
+        <div class="spreadsheet-cell spreadsheet-cell--action"></div>
 
         <div
           class="spreadsheet-cell spreadsheet-cell--method"
@@ -235,26 +305,7 @@
           (click)="onRowClick(req, $event, 'name')"
           [title]="req.name"
         >
-          @if (editingNameId() === req.id) {
-            <input
-              class="inline-name-input"
-              type="text"
-              selectOnFocus
-              [value]="editingNameValue()"
-              (input)="editingNameValue.set($any($event.target).value)"
-              (mousedown)="$event.stopPropagation()"
-              (click)="$event.stopPropagation()"
-              (dblclick)="$event.stopPropagation()"
-              (keydown.enter)="commitInlineNameEdit(req)"
-              (keydown.escape)="cancelInlineNameEdit(); $event.stopPropagation()"
-              (blur)="commitInlineNameEdit(req)"
-            />
-          } @else {
-            <span
-              class="cell-text"
-              (dblclick)="onCellDoubleClick(req, 'name')"
-            >{{ req.name }}</span>
-          }
+          <span class="cell-text">{{ req.name }}</span>
         </div>
 
         <div
@@ -263,20 +314,11 @@
           (click)="onRowClick(req, $event, 'url')"
           [title]="rowState()[req.id]?.displayUrl ?? req.url"
         >
-          <span
-            class="cell-text"
-            (dblclick)="onCellDoubleClick(req, 'url')"
-          >{{ rowState()[req.id]?.displayUrl ?? req.url }}</span>
+          <span class="cell-text">{{ rowState()[req.id]?.displayUrl ?? req.url }}</span>
           @if (req.id === lastUsedRequestId()) {
             <app-last-used-paw [hint]="pawHint()" />
           }
         </div>
-
-        @if (showUsage()) {
-          <div class="spreadsheet-cell spreadsheet-cell--usage">
-            <app-usage-meter [level]="usage()[req.id]?.level ?? null" />
-          </div>
-        }
       </div>
       }
       </ng-container>
@@ -285,12 +327,31 @@
     @if (reorderDrag(); as drag) {
       <div #reorderDropLine class="reorder-drop-line" aria-hidden="true"></div>
       <div #reorderGhost class="reorder-ghost" aria-hidden="true">
-        <span class="request-method" [attr.data-method]="drag.request.method">
-          {{ drag.request.method }}
-        </span>
-        <span class="reorder-ghost-name">{{ drag.request.name }}</span>
+        @if (drag.ids.length === 1) {
+          <span class="request-method" [attr.data-method]="drag.request.method">
+            {{ drag.request.method }}
+          </span>
+        }
+        <span class="reorder-ghost-name">{{
+          drag.ids.length > 1 ? drag.ids.length + ' requests' : drag.request.name
+        }}</span>
       </div>
     }
+
+    @if (groupDrag(); as group) {
+      <div #groupDropLine class="reorder-drop-line" aria-hidden="true"></div>
+      <div #groupGhost class="reorder-ghost" aria-hidden="true">
+        <span class="reorder-ghost-name">{{ group.label }}</span>
+      </div>
+    }
+
+    <div class="method-probe" aria-hidden="true">
+      <div class="spreadsheet-cell spreadsheet-cell--method">
+        @for (method of methodOptions; track method.value) {
+          <span #methodProbe class="request-method" [attr.data-method]="method.value">{{ method.value }}</span>
+        }
+      </div>
+    </div>
 
     <div class="spreadsheet-overlay" aria-hidden="true">
       <div
@@ -345,6 +406,18 @@
     <button class="context-menu-item" type="button" (click)="openFavouritePicker(selectedRequests())">
       Add to favourites…
     </button>
+    @if (activeViewKind() === 'collection') {
+      <div class="context-menu-divider" aria-hidden="true"></div>
+      <button class="context-menu-item context-menu-item--with-hint" type="button" (click)="groupSelection()">
+        <span>Group</span>
+        <kbd class="menu-kbd">Ctrl+G</kbd>
+      </button>
+      @if (selectionInGroup()) {
+        <button class="context-menu-item" type="button" (click)="moveSelectionToGroup(null)">
+          Remove from group
+        </button>
+      }
+    }
     <div class="context-menu-divider" aria-hidden="true"></div>
     <button class="context-menu-item" type="button" (click)="duplicateSelectedRequest()">
       Duplicate
@@ -360,56 +433,19 @@
   }
 </ng-template>
 
+<ng-template #groupContextMenu let-entry>
+  <button class="context-menu-item" type="button" (click)="focusGroupName(entry.groupId)">
+    Rename
+  </button>
+  <button class="context-menu-item" type="button" (click)="ungroup(entry)">Ungroup</button>
+</ng-template>
+
 @if (curlImportFor(); as collection) {
   <app-curl-import-dialog
     [collection]="collection"
     (imported)="revealAndRename($event)"
     (closed)="curlImportFor.set(null)"
   />
-}
-
-@if (editModalOpen()) {
-  <div class="overlay-backdrop" (click)="closeEditModal()">
-    <div class="overlay-panel edit-modal" (click)="$event.stopPropagation()">
-      <div class="overlay-header">
-        <h3 class="overlay-title">Edit {{ editModalColumn() }}</h3>
-        <button class="overlay-close" type="button" (click)="closeEditModal()">Cancel</button>
-      </div>
-
-      <div class="overlay-body">
-        @if (editModalColumn() === 'url') {
-          <app-code-editor
-            class="modal-url-editor"
-            language="text"
-            [singleLine]="true"
-            [text]="editModalValue()"
-            [variables]="state.environmentVariables()"
-            (textChange)="editModalValue.set($event)"
-            (submit)="saveEditModal()"
-          ></app-code-editor>
-        } @else if (editModalColumn() === 'name') {
-          <input
-            class="edit-input"
-            type="text"
-            [ngModel]="editModalValue()"
-            (ngModelChange)="editModalValue.set($event)"
-            (keydown.enter)="saveEditModal()"
-          />
-        } @else {
-          <textarea
-            class="edit-textarea edit-textarea--modal"
-            rows="12"
-            [ngModel]="editModalValue()"
-            (ngModelChange)="editModalValue.set($event)"
-          ></textarea>
-        }
-      </div>
-
-      <div class="overlay-footer">
-        <button class="variable-add" type="button" (click)="saveEditModal()">Save</button>
-      </div>
-    </div>
-  </div>
 }
 
 @if (scriptPickerFor(); as requests) {

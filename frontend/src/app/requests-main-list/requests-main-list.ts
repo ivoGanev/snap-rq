@@ -1,8 +1,8 @@
-import { ChangeDetectionStrategy, Component, DestroyRef, ElementRef, Injector, OnDestroy, TemplateRef, ViewChild, afterNextRender, afterRenderEffect, computed, effect, inject, linkedSignal, signal, untracked, viewChild } from '@angular/core';
-import { FormsModule } from '@angular/forms';
+import { ChangeDetectionStrategy, Component, DestroyRef, ElementRef, Injector, OnDestroy, TemplateRef, ViewChild, afterNextRender, afterRenderEffect, computed, effect, inject, linkedSignal, signal, untracked, viewChild, viewChildren } from '@angular/core';
 import { CdkFixedSizeVirtualScroll, CdkVirtualForOf, CdkVirtualScrollViewport } from '@angular/cdk/scrolling';
 import { Clipboard } from '@wailsio/runtime';
 import { WorkspaceStateService } from '../core/services/workspace-state.service';
+import { ThemeService } from '../core/services/theme.service';
 import { ChangeBus } from '../core/services/change-bus.service';
 import { RequestApiService, type HttpRequest, type HttpRequestSummary } from '../core/services/request.service';
 import { HTTP_METHODS } from '../core/models/http';
@@ -15,7 +15,6 @@ import { FavouritePickerDialog } from '../dialogs/favourite-picker-dialog/favour
 import { RestoreToCollectionDialog } from '../dialogs/restore-to-collection-dialog/restore-to-collection-dialog';
 import { CurlImportDialog } from '../dialogs/curl-import-dialog/curl-import-dialog';
 import { SendButton } from '../send-button/send-button';
-import { UsageMeter } from '../usage-meter/usage-meter';
 import { LastUsedPaw } from '../last-used-paw/last-used-paw';
 import { buildSearchIndex, filterRequests, queryWords, rankRequests } from '../core/request-search';
 import { DragSessionService } from '../core/services/drag-session.service';
@@ -29,22 +28,27 @@ import { ScriptTabs } from '../script-tabs/script-tabs';
 import { RequestHeadersTab } from '../request-headers-tab/request-headers-tab';
 import { CodeEditor } from '../code-editor/code-editor';
 import { Select, type SelectOption } from '../select/select';
-import { SelectOnFocusDirective } from '../core/directives/select-on-focus.directive';
-import { requestColorInfo } from '../core/request-colors';
+import { REQUEST_COLORS, requestColorInfo } from '../core/request-colors';
 import type { WorkspaceViewKind } from '../core/workspace/workspace-view';
 import type { RequestGroup } from '../core/workspace/presorted';
+import { toEntries, UNGROUPED, type GroupEntry, type ListEntry, type ListSection } from '../core/workspace/list-entries';
+import { GroupApiService, type RequestGroupRecord } from '../core/services/group.service';
+import {
+  arrangeCollection,
+  flattenLayout,
+  groupDropTarget,
+  moveGroup,
+  moveRequests,
+  requestDropTarget,
+  sameLayout,
+  type DropTarget,
+  type LayoutItem,
+} from '../core/workspace/collection-layout';
 
 type ColumnKey = 'name' | 'url' | 'method' | 'scripts';
 type SortDirection = 'asc' | 'desc';
 
-/**
- * One drawn row of the list. Smart views draw their groups' headings as rows
- * too (same height, so virtual scrolling still works); the other views draw
- * request rows only.
- */
-type DisplayRow =
-  | { kind: 'heading'; key: string; label: string; count: number }
-  | { kind: 'request'; req: HttpRequestSummary };
+type DisplayRow = ListEntry;
 
 interface SelectedCell {
   requestId: number;
@@ -56,16 +60,22 @@ interface RowState {
   isCellSelected: Record<ColumnKey, boolean>;
   /** URL with environment variables resolved, for display only. */
   displayUrl: string;
-  /** User colour (hex) for this row in the current view, or null. */
+  /** A favourite's or script's own colour for this request (the left bar), or null. */
   colorVar: string | null;
   /** Row background tint matching colorVar, or null. */
   colorTint: string | null;
+  /** The colour of the collection group it is in (the dashed outline), or null. */
+  groupColor: string | null;
 }
 
 interface ReorderDrag {
   /** Snapshot of the dragged row shown in the ghost. */
   request: HttpRequestSummary;
   fromIndex: number;
+  /** Every request being dragged: the selection when a selected row's handle was grabbed. */
+  ids: number[];
+  /** Dropping on the list moves the requests to the line's place in the collection's layout. */
+  arrange: boolean;
 }
 
 const BOTTOM_TABS: BottomTab[] = [
@@ -78,6 +88,9 @@ const REORDER_EDGE_SCROLL_PX = 44;
 const REORDER_EDGE_SCROLL_STEP_PX = 10;
 const DROP_HIGHLIGHT_MS = 500;
 const METHOD_COLUMN_MIN_WIDTH = 60;
+// Right of this (from the list's left edge) a drop at a group's last row stays inside the group.
+const NEST_POINTER_PX = 120;
+const NEST_LINE_INDENT_PX = 36;
 const NAME_COLUMN_MIN_WIDTH = 120;
 
 /**
@@ -85,7 +98,7 @@ const NAME_COLUMN_MIN_WIDTH = 120;
  */
 @Component({
   selector: 'app-requests-main-list',
-  imports: [FormsModule, CdkVirtualScrollViewport, CdkVirtualForOf, CdkFixedSizeVirtualScroll, RequestBottomDrawer, CodeEditor, Select, SelectOnFocusDirective, ScriptTabs, ScriptPickerDialog, FavouritePickerDialog, RestoreToCollectionDialog, CurlImportDialog, SendButton, UsageMeter, LastUsedPaw],
+  imports: [CdkVirtualScrollViewport, CdkVirtualForOf, CdkFixedSizeVirtualScroll, RequestBottomDrawer, CodeEditor, Select, ScriptTabs, ScriptPickerDialog, FavouritePickerDialog, RestoreToCollectionDialog, CurlImportDialog, SendButton, LastUsedPaw],
   templateUrl: './requests-main-list.html',
   styleUrl: './requests-main-list.scss',
   changeDetection: ChangeDetectionStrategy.OnPush,
@@ -94,7 +107,7 @@ const NAME_COLUMN_MIN_WIDTH = 120;
     'aria-label': 'Requests',
     '(window:keydown)': 'onWindowKeydown($event)',
     '(window:mousemove)': 'onWindowMouseMove($event)',
-    '(window:mouseup)': 'onWindowMouseUp()',
+    '(window:mouseup)': 'onWindowMouseUp($event)',
     '(window:resize)': 'onWindowResize()',
   },
 })
@@ -111,6 +124,8 @@ export class RequestsMainList {
   private readonly confirm = inject(ConfirmService);
   private readonly contextMenu = inject(ContextMenuService);
   private readonly dragSession = inject(DragSessionService);
+  private readonly groupApi = inject(GroupApiService);
+  private readonly theme = inject(ThemeService);
 
   @ViewChild(CdkVirtualScrollViewport, { static: false })
   private readonly viewport!: CdkVirtualScrollViewport;
@@ -131,10 +146,6 @@ export class RequestsMainList {
   readonly selectedCell = signal<SelectedCell | null>(null);
   readonly highlightedCell = signal<SelectedCell | null>(null);
   readonly lastClickedRowId = signal<number | null>(null);
-  readonly isDragging = signal(false);
-  readonly dragStartRowId = signal<number | null>(null);
-  readonly dragStartClientY = signal(0);
-  readonly dragHasMoved = signal(false);
   readonly ignoreNextClick = signal(false);
 
   readonly sortColumn = signal<ColumnKey | null>(null);
@@ -142,10 +153,6 @@ export class RequestsMainList {
   /** Smart views keep their own order: their column headers don't sort. */
   readonly sortable = computed(() => this.state.view()?.sortable ?? true);
 
-  /** How much each request is used lately (the Usage column's levels). */
-  protected readonly usage = this.requestApi.usage;
-  /** The Usage column shows in the Most used view only. */
-  readonly showUsage = computed(() => this.state.smartView()?.kind === 'usage');
 
   /** Ticks each minute, so the smart views' day headings and "30+ days" stay true. */
   private readonly now = signal(Date.now());
@@ -182,13 +189,35 @@ export class RequestsMainList {
     () => !this.state.showingBin() && !this.state.smartView() && this.activeViewKind() !== 'all',
   );
 
-  /** Whether the colour picker is available (selection in a colour-able view). */
-  readonly canColorSelection = computed(
-    () => (this.state.view()?.canColour ?? false) && this.selectedRowIds().size > 0,
-  );
+  /** The group picked by clicking its heading (collections only); the colour picker colours it. */
+  readonly selectedGroupId = this.state.selectedGroupId;
+
+  protected readonly selectedGroup = computed<RequestGroupRecord | null>(() => {
+    const id = this.selectedGroupId();
+    return id === null ? null : (this.groupApi.groups().find((g) => g.id === id) ?? null);
+  });
+
+  /** The open collection's groups, in the user's order. */
+  protected readonly collectionGroups = computed<RequestGroupRecord[]>(() => {
+    const collection = this.state.selectedCollection();
+    if (!collection) return [];
+    return this.groupApi
+      .groups()
+      .filter((g) => g.collection_id === collection.id)
+      .sort((a, b) => a.sort_order - b.sort_order || a.name.localeCompare(b.name));
+  });
+
+  /** The bottom drawer's colour picker: favourites and scripts colour single requests; a group is coloured from the URL bar. */
+  readonly canColorSelection = computed(() => {
+    if (this.activeViewKind() === 'collection') return false;
+    return (this.state.view()?.canColour ?? false) && this.selectedRowIds().size > 0;
+  });
+
+  protected readonly colors = REQUEST_COLORS;
 
   /** The colour shared by all selected rows in this view, or null when mixed/none. */
   readonly activeColor = computed<string | null>(() => {
+    if (this.activeViewKind() === 'collection') return this.selectedGroup()?.color ?? null;
     const selected = this.selectedRowIds();
     if (selected.size === 0) return null;
     let first: string | null | undefined;
@@ -207,10 +236,18 @@ export class RequestsMainList {
 
   private readonly reorderPending = signal<{
     requestId: number;
+    startX: number;
     startY: number;
     externalOnly: boolean;
     request: HttpRequestSummary;
+    ids: number[];
+    arrange: boolean;
   } | null>(null);
+
+  /** Where a drag in a collection would land; read on release. */
+  private dropTarget: DropTarget | null = null;
+  /** The group heading a request drag would drop into. */
+  readonly dropIntoGroupId = signal<number | null>(null);
   /**
    * Structural drag state only (set once at start, cleared at end) so the
    * signal never changes per pixel. Per-cursor values live in plain fields
@@ -243,7 +280,25 @@ export class RequestsMainList {
   } | null>(null);
   readonly isResizingColumn = computed(() => this.columnResizeState() !== null);
   protected readonly resizingColumn = computed(() => this.columnResizeState()?.column ?? null);
-  readonly methodColumnWidthCss = computed(() => `${this.methodColumnWidth()}px`);
+  readonly methodColumnWidthCss = computed(() => `${this.effectiveMethodWidth()}px`);
+
+  /** The narrowest the method column can be without cutting a badge, measured in the live theme. */
+  readonly methodColumnMin = signal(METHOD_COLUMN_MIN_WIDTH);
+  private readonly effectiveMethodWidth = computed(() => Math.max(this.methodColumnWidth(), this.methodColumnMin()));
+  private readonly methodProbes = viewChildren<ElementRef<HTMLElement>>('methodProbe');
+
+  // The widest badge in a grouped row (the deepest indent), plus the cell's
+  // padding. Fonts differ per theme and load late, so it is measured again then.
+  private readonly measureMethodMin = afterRenderEffect(() => {
+    this.theme.currentTheme();
+    this.resizeTick();
+    const probes = this.methodProbes().map((p) => p.nativeElement);
+    if (probes.length === 0) return;
+    const cell = getComputedStyle(probes[0].parentElement!);
+    const widest = Math.max(...probes.map((p) => p.getBoundingClientRect().width));
+    const min = Math.ceil(widest + parseFloat(cell.paddingLeft) + parseFloat(cell.paddingRight));
+    if (min > 0 && min !== untracked(this.methodColumnMin)) this.methodColumnMin.set(min);
+  });
   readonly nameColumnWidthCss = computed(() => `${this.nameColumnWidth()}px`);
 
   readonly methodSeparatorLeft = signal(0);
@@ -251,13 +306,11 @@ export class RequestsMainList {
   private readonly resizeTick = signal(0);
 
   // Single-cell edit modals
-  readonly editModalOpen = signal(false);
-  readonly editModalColumn = signal<ColumnKey | null>(null);
-  readonly editModalRequest = signal<HttpRequestSummary | null>(null);
-  readonly editModalValue = signal('');
 
-  readonly editingNameId = signal<number | null>(null);
-  readonly editingNameValue = signal('');
+  private readonly requestNameField = viewChild<ElementRef<HTMLInputElement>>('requestNameField');
+  private readonly groupNameField = viewChild<ElementRef<HTMLInputElement>>('groupNameField');
+  /** A just-created request or group whose name the toolbar should put the cursor in. */
+  private readonly nameToFocus = signal<{ kind: 'request' | 'group'; id: number } | null>(null);
   private readonly methodHeaderCell = viewChild<ElementRef<HTMLElement>>('methodHeaderCell');
   private readonly nameHeaderCell = viewChild<ElementRef<HTMLElement>>('nameHeaderCell');
 
@@ -371,26 +424,133 @@ export class RequestsMainList {
     return buildSearchIndex(this.activeRequests(), (id) => names.get(id));
   });
 
-  /** A smart view's groups narrowed by the search (keeping their order), or null. */
-  readonly filteredGroups = computed<RequestGroup[] | null>(() => {
-    const groups = this.smartGroups();
-    if (!groups) return null;
+  /**
+   * The list in sections under headings: a smart view's buckets, or a
+   * collection's groups (by name) and then its ungrouped requests. Null for
+   * the flat views. Searching keeps only matching requests and sections.
+   */
+  readonly sections = computed<ListSection[] | null>(() => {
     const words = this.searchWords();
-    if (!words.length) return groups;
-    const matching = new Set(filterRequests(this.searchIndex(), words).map((r) => r.id));
-    return groups
-      .map((g) => ({ ...g, requests: g.requests.filter((req) => matching.has(req.id)) }))
-      .filter((g) => g.requests.length > 0);
+    const matching = words.length
+      ? new Set(filterRequests(this.searchIndex(), words).map((r) => r.id))
+      : null;
+    const keep = (reqs: HttpRequestSummary[]) => (matching ? reqs.filter((r) => matching.has(r.id)) : reqs);
+
+    const smart = this.smartGroups();
+    if (smart) {
+      return smart
+        .map((g): ListSection => ({
+          heading: { key: `smart:${g.key}`, label: g.label, color: null, groupId: null },
+          requests: keep(g.requests),
+        }))
+        .filter((section) => section.requests.length > 0);
+    }
+
+    const collection = this.state.selectedCollection();
+    if (!collection) return null;
+
+    const column = this.sortColumn();
+    const top = arrangeCollection(this.collectionGroups(), this.requestApi.forCollection(collection.id));
+    const heading = (g: RequestGroupRecord) => ({
+      key: `group:${g.id}`,
+      label: g.name,
+      color: requestColorInfo(g.color)?.cssVar ?? null,
+      groupId: g.id,
+    });
+
+    if (column) {
+      // A column sort orders the requests inside each group; groups keep their order, after the ungrouped requests.
+      const compare = (a: HttpRequestSummary, b: HttpRequestSummary) =>
+        this.compareRequests(a, b, column) || a.name.localeCompare(b.name);
+      const loose = [...keep(top.flatMap((it) => (it.kind === 'request' ? [it.req] : [])))].sort(compare);
+      const sorted: ListSection[] = loose.length ? [{ heading: null, requests: loose }] : [];
+      for (const it of top) {
+        if (it.kind !== 'group') continue;
+        const reqs = [...keep(it.members)].sort(compare);
+        if (!matching || reqs.length) sorted.push({ heading: heading(it.group), requests: reqs });
+      }
+      return sorted;
+    }
+
+    const sections: ListSection[] = [];
+    for (const it of top) {
+      if (it.kind === 'request') {
+        if (matching && !matching.has(it.req.id)) continue;
+        const last = sections[sections.length - 1];
+        if (last && last.heading === null) last.requests.push(it.req);
+        else sections.push({ heading: null, requests: [it.req] });
+        continue;
+      }
+      const reqs = keep(it.members);
+      if (matching && reqs.length === 0) continue;
+      sections.push({ heading: heading(it.group), requests: reqs });
+    }
+    return sections;
   });
+
+  /** Drags in a collection place items where they are dropped, which needs the user's order on screen. */
+  protected readonly canArrange = computed(
+    () => this.activeViewKind() === 'collection' && this.sortColumn() === null && this.searchWords().length === 0,
+  );
+
+  private collectionLayout(): LayoutItem[] {
+    const collection = this.state.selectedCollection();
+    if (!collection) return [];
+    return flattenLayout(arrangeCollection(this.collectionGroups(), this.requestApi.forCollection(collection.id)));
+  }
+
+  private applyLayout(next: LayoutItem[]): void {
+    const collection = this.state.selectedCollection();
+    if (!collection || sameLayout(next, this.collectionLayout())) return;
+    const changes = new Map<number, Partial<HttpRequestSummary>>();
+    next.forEach((it, index) => {
+      if (it.kind !== 'request') return;
+      const current = this.requestApi.get(it.id);
+      if (current?.user_sort_order !== index || (current.group_id ?? null) !== it.groupId) {
+        changes.set(it.id, { user_sort_order: index, group_id: it.groupId });
+      }
+    });
+    this.requestApi.patchMany(changes);
+    this.groupApi.arrange(collection.id, next).catch((err) => console.error('moving requests failed', err));
+  }
+
+  private placeDropLine(line: HTMLElement, rect: DOMRect, row: number, offset: number, indent: boolean): void {
+    const inset = indent ? NEST_LINE_INDENT_PX : 0;
+    line.style.top = `${rect.top + row * this.rowHeight - offset}px`;
+    line.style.left = `${rect.left + 4 + inset}px`;
+    line.style.width = `${Math.max(0, rect.width - 8 - inset)}px`;
+    line.style.visibility = 'visible';
+  }
+
+  /** Headings folded by the user, saved across launches as `<list>|<heading>` keys. */
+  private readonly foldedKeys = signal<Set<string>>(loadFoldedKeys());
+
+  protected isCollapsed(key: string): boolean {
+    if (this.searchWords().length) return false;
+    return this.foldedKeys().has(`${this.activeGroupKey()}|${key}`);
+  }
+
+  toggleFold(entry: GroupEntry, event?: Event): void {
+    event?.stopPropagation();
+    const key = `${this.activeGroupKey()}|${entry.key}`;
+    this.foldedKeys.update((keys) => {
+      const next = new Set(keys);
+      if (!next.delete(key)) next.add(key);
+      saveFoldedKeys(next);
+      return next;
+    });
+  }
 
   /**
    * The rows shown. Searching ranks them (best match, then recent usage), unless
    * a column sort is chosen: then it only filters and the column decides.
    */
   readonly filteredActiveRequests = computed<HttpRequestSummary[]>(() => {
-    const groups = this.filteredGroups();
-    if (groups) {
-      return groups.flatMap((g) => g.requests);
+    const sections = this.sections();
+    if (sections) {
+      return sections.flatMap((section) =>
+        section.heading && this.isCollapsed(section.heading.key) ? [] : section.requests,
+      );
     }
 
     const words = this.searchWords();
@@ -411,18 +571,15 @@ export class RequestsMainList {
     return result;
   });
 
-  /** What the list draws: request rows, plus a smart view's group headings. */
+  /** What the list draws: request rows, plus the headings of a sectioned list. */
   readonly displayRows = computed<DisplayRow[]>(() => {
-    const groups = this.filteredGroups();
-    if (!groups) {
-      return this.filteredActiveRequests().map((req): DisplayRow => ({ kind: 'request', req }));
+    const sections = this.sections();
+    if (!sections) {
+      return this.filteredActiveRequests().map(
+        (req, i): DisplayRow => ({ kind: 'request', req, depth: 0, section: UNGROUPED, even: i % 2 === 1, last: false }),
+      );
     }
-    const rows: DisplayRow[] = [];
-    for (const group of groups) {
-      rows.push({ kind: 'heading', key: group.key, label: group.label, count: group.requests.length });
-      for (const req of group.requests) rows.push({ kind: 'request', req });
-    }
-    return rows;
+    return toEntries(sections, (key) => this.isCollapsed(key));
   });
 
   /** The most recently sent of the drawn requests, if any was sent. */
@@ -448,7 +605,7 @@ export class RequestsMainList {
   });
 
   protected trackRow(_: number, row: DisplayRow): string | number {
-    return row.kind === 'heading' ? `heading:${row.key}` : row.req.id;
+    return row.kind === 'group' ? `group:${row.key}` : row.req.id;
   }
 
   /**
@@ -470,6 +627,11 @@ export class RequestsMainList {
     const cell = this.highlightedCell();
     const environment = this.state.environment();
     const result: Record<number, RowState> = {};
+    const groupColors = new Map(this.groupApi.groups().map((g) => [g.id, g.color]));
+    // Favourites and scripts colour single requests; a collection outlines its coloured groups;
+    // other views show no colour.
+    const ownColors = this.activeViewKind() === 'favourite' || this.activeViewKind() === 'script';
+    const inCollection = this.activeViewKind() === 'collection';
 
     for (const req of this.filteredActiveRequests()) {
       const isSelected = selectedIds.has(req.id);
@@ -484,13 +646,15 @@ export class RequestsMainList {
       if (isSelected && selectedIds.size <= 1 && cell !== null && cell.requestId === req.id) {
         isCellSelected[cell.column] = true;
       }
-      const colour = requestColorInfo(req.user_color);
+      const own = ownColors ? requestColorInfo(req.user_color) : null;
+      const group = inCollection ? requestColorInfo(groupColors.get(req.group_id ?? -1) ?? null) : null;
       result[req.id] = {
         isSelected,
         isCellSelected,
         displayUrl: environment.interpolate(req.url),
-        colorVar: colour?.cssVar ?? null,
-        colorTint: colour?.tint ?? null,
+        colorVar: own?.cssVar ?? null,
+        colorTint: own?.tint ?? null,
+        groupColor: group?.cssVar ?? null,
       };
     }
     return result;
@@ -506,9 +670,8 @@ export class RequestsMainList {
   protected readonly headerRequest = computed(() =>
     !this.state.showingBin() && this.selectedRowIds().size === 1 ? this.selectedRequest() : null,
   );
-  protected readonly showHeader = computed(
-    () => !this.state.showingBin() && this.selectedRowIds().size > 0,
-  );
+  // Always shown (but in the bin), so the list doesn't shift as the selection changes.
+  protected readonly showHeader = computed(() => !this.state.showingBin() && this.activeGroupName() !== null);
   // Reset only when another request is selected: the saved URL coming back
   // mid-typing would otherwise overwrite what was typed since.
   protected readonly urlDraft = linkedSignal<number | null, string>({
@@ -542,6 +705,13 @@ export class RequestsMainList {
   });
 
   /** What Delete does in the current view, shown in the context menu. */
+  /** The toolbar's label for deleting; the tooltip carries deleteLabel. */
+  protected readonly deleteShortLabel = computed(() => {
+    if (this.state.selectedFavouriteCollection()) return 'Remove';
+    if (this.state.selectedScript()) return 'Detach';
+    return 'Trash';
+  });
+
   readonly deleteLabel = computed(() => {
     if (this.state.selectedFavouriteCollection()) return 'Remove from favourites';
     if (this.state.selectedScript()) return 'Detach from script';
@@ -585,9 +755,13 @@ export class RequestsMainList {
       }
     };
     document.addEventListener('visibilitychange', reloadUsage);
+    // A theme's font arriving changes the badge widths the method column's minimum comes from.
+    const remeasure = () => this.resizeTick.update((tick) => tick + 1);
+    document.fonts?.addEventListener('loadingdone', remeasure);
     inject(DestroyRef).onDestroy(() => {
       clearInterval(clock);
       document.removeEventListener('visibilitychange', reloadUsage);
+      document.fonts?.removeEventListener('loadingdone', remeasure);
     });
     effect(() => {
       const projectId = this.state.selectedProject()?.id;
@@ -720,7 +894,7 @@ export class RequestsMainList {
       // Smart views arrange the project's requests (see smartGroups).
       if (smart && projectId !== null) {
         const requests = this.activeRequests();
-        const selectedId = this.restoreSelection(requests, groupKeyOfView);
+        const selectedId = this.restoreSelection(requests, groupKeyOfView, scroll);
         await this.scriptApi.loadScriptsForRequests(requests);
         if (version !== this.loadVersion) return;
         if (scroll) this.restoreScroll(selectedId, restoreOffset);
@@ -753,7 +927,7 @@ export class RequestsMainList {
       if (collectionId !== null) {
         if (version !== this.loadVersion) return;
         const requests = this.requestApi.forCollection(collectionId);
-        const selectedId = this.restoreSelection(requests, groupKeyOfView);
+        const selectedId = this.restoreSelection(requests, groupKeyOfView, scroll);
         await this.scriptApi.loadScriptsForRequests(requests);
         if (version !== this.loadVersion) return;
         if (scroll) this.restoreScroll(selectedId, restoreOffset);
@@ -763,7 +937,7 @@ export class RequestsMainList {
       if (showAll && projectId !== null) {
         if (version !== this.loadVersion) return;
         const requests = this.requestApi.forProject(projectId);
-        const selectedId = this.restoreSelection(requests, groupKeyOfView);
+        const selectedId = this.restoreSelection(requests, groupKeyOfView, scroll);
         await this.scriptApi.loadScriptsForRequests(requests);
         if (version !== this.loadVersion) return;
         if (scroll) this.restoreScroll(selectedId, restoreOffset);
@@ -783,12 +957,20 @@ export class RequestsMainList {
     scroll: boolean,
     restoreOffset: number | null,
   ): void {
-    const id = this.restoreSelection(requests, groupKeyOfView);
+    const id = this.restoreSelection(requests, groupKeyOfView, scroll);
     if (scroll) this.restoreScroll(id, restoreOffset);
   }
 
-  /** Selects the view's remembered rows, or its first request; returns the main row's id. */
-  private restoreSelection(requests: HttpRequestSummary[], groupKeyOfView: string | null): number | null {
+  /**
+   * Selects the view's remembered rows; returns the main row's id. With none
+   * remembered, a view being opened selects its first request, while a
+   * refresh after a command keeps an empty selection (a picked group, say).
+   */
+  private restoreSelection(
+    requests: HttpRequestSummary[],
+    groupKeyOfView: string | null,
+    opening: boolean,
+  ): number | null {
     const remembered =
       groupKeyOfView !== null ? this.selectionState.getSelection(groupKeyOfView) : null;
 
@@ -797,7 +979,7 @@ export class RequestsMainList {
     const present = new Set(requests.map((r) => r.id));
     const ids = remembered?.ids.filter((id) => present.has(id)) ?? [];
     if (!remembered || ids.length === 0) {
-      this.selectFirstRequest(groupKeyOfView);
+      if (opening) this.selectFirstRequest(groupKeyOfView);
       return null;
     }
     const rememberedId = present.has(remembered.primary) ? remembered.primary : ids[0];
@@ -861,7 +1043,7 @@ export class RequestsMainList {
   onWindowKeydown(event: KeyboardEvent): void {
     if (event.key === 'Escape') {
       // Cancelling an in-progress reorder takes precedence: no order changes.
-      if (this.cancelReorder()) return;
+      if (this.cancelGroupDrag() || this.cancelReorder()) return;
       this.onEscapePressed();
       return;
     }
@@ -870,6 +1052,13 @@ export class RequestsMainList {
       event.preventDefault();
       if (this.state.showingBin()) return;
       void this.duplicateSelectedRequest();
+      return;
+    }
+
+    if ((event.ctrlKey || event.metaKey) && event.key.toLowerCase() === 'g') {
+      if (isEditableTarget(event.target) || this.activeViewKind() !== 'collection') return;
+      event.preventDefault();
+      void this.groupSelection();
       return;
     }
 
@@ -897,8 +1086,6 @@ export class RequestsMainList {
     return (
       this.confirm.active() !== null ||
       this.contextMenu.isOpen() ||
-      this.editingNameId() !== null ||
-      this.editModalOpen() ||
       this.scriptPickerFor() !== null ||
       this.favouritePickerFor() !== null ||
       this.moveCollectionModalOpen() ||
@@ -908,16 +1095,8 @@ export class RequestsMainList {
   }
 
   onEscapePressed(): void {
-    if (this.editingNameId() !== null) {
-      this.cancelInlineNameEdit();
-      return;
-    }
     if (this.contextMenu.isOpen()) {
       this.contextMenu.close();
-      return;
-    }
-    if (this.editModalOpen()) {
-      this.closeEditModal();
       return;
     }
     if (this.moveCollectionModalOpen()) {
@@ -937,6 +1116,8 @@ export class RequestsMainList {
     const cell = { requestId: req.id, column };
     this.selectedCell.set(cell);
     this.highlightedCell.set(highlight ? cell : null);
+    // However it became the selection (a click, opening a view, a restore), Shift+click ranges from it.
+    this.lastClickedRowId.set(req.id);
     this.syncWorkspaceSelection(req);
 
     this.rememberSelection(req.id);
@@ -957,11 +1138,19 @@ export class RequestsMainList {
     this.selectionState.setSelection(key, ids.has(primaryId) ? primaryId : [...ids][0], ids);
   }
 
+  private readonly dropPickedGroup = effect(() => {
+    if (this.selectedRowIds().size > 0) untracked(() => this.selectedGroupId.set(null));
+  });
+
+  private readonly dropPickedGroupOnViewChange = effect(() => {
+    this.state.view();
+    untracked(() => this.selectedGroupId.set(null));
+  });
+
   protected clearSelection(): void {
     this.state.selectedIds.set(new Set());
     this.selectedCell.set(null);
     this.highlightedCell.set(null);
-    this.cancelInlineNameEdit();
   }
 
   trackById(_index: number, req: HttpRequestSummary): number {
@@ -1046,14 +1235,6 @@ export class RequestsMainList {
       return;
     }
 
-    if (this.isDragging()) {
-      // During drag selection only clear the workspace detail; load the full
-      // request once the drag ends to avoid one IPC call per row crossed.
-      this.state.selectedRequest.set(null);
-      this.state.selectedResponse.set(null);
-      return;
-    }
-
     this.state.selectedRequest.set(null);
     this.state.selectedResponse.set(null);
 
@@ -1065,9 +1246,10 @@ export class RequestsMainList {
   }
 
   private selectRangeTo(req: HttpRequestSummary | HttpBinnedRequestSummary, column: ColumnKey): void {
-    const anchor = this.lastClickedRowId();
     const visible = this.filteredActiveRequests();
     const ids = visible.map((r) => r.id);
+    const clicked = this.lastClickedRowId();
+    const anchor = clicked !== null && ids.includes(clicked) ? clicked : (this.selectedCell()?.requestId ?? null);
     const anchorIndex = anchor !== null ? ids.indexOf(anchor) : -1;
     const targetIndex = ids.indexOf(req.id);
 
@@ -1088,8 +1270,12 @@ export class RequestsMainList {
     this.rememberSelection(req.id);
   }
 
-  // ---------- Drag selection ----------
+  // ---------- Row drag ----------
 
+  /**
+   * Pressing on a row arms a drag; it starts once the pointer moves past the
+   * threshold, so a press and release without moving stays a click.
+   */
   onRowMouseDown(req: HttpRequestSummary | HttpBinnedRequestSummary, event: MouseEvent): void {
     if (event.button !== 0) return;
     // A new mousedown always starts a new gesture: clear any stale
@@ -1098,19 +1284,32 @@ export class RequestsMainList {
     // after a drag would be swallowed (requiring two clicks to select).
     this.ignoreNextClick.set(false);
     if (event.ctrlKey || event.metaKey || event.shiftKey) return;
+    if (!this.canDragOut() || isEditableTarget(event.target)) return;
+    // Stops the press from starting a text selection across rows.
+    event.preventDefault();
 
-    this.dragStartRowId.set(req.id);
-    this.dragStartClientY.set(event.clientY);
-    this.dragHasMoved.set(false);
-    this.isDragging.set(false);
+    const request = req as HttpRequestSummary;
+    const selected = this.selectedRowIds();
+    const arrange = this.canArrange();
+    // Outside collections only the pressed row moves: reordering several at once is ambiguous.
+    const many = this.activeViewKind() === 'collection' && selected.size > 1 && selected.has(req.id);
+    const ids = many ? [...selected] : [req.id];
+    this.reorderPending.set({
+      requestId: req.id,
+      startX: event.clientX,
+      startY: event.clientY,
+      externalOnly: !this.canReorderRows(),
+      request,
+      ids,
+      arrange,
+    });
   }
 
   onWindowMouseMove(event: MouseEvent): void {
     const resizeState = this.columnResizeState();
     if (resizeState) {
       const delta = event.clientX - resizeState.startX;
-      const minWidth =
-        resizeState.column === 'method' ? METHOD_COLUMN_MIN_WIDTH : NAME_COLUMN_MIN_WIDTH;
+      const minWidth = resizeState.column === 'method' ? this.methodColumnMin() : NAME_COLUMN_MIN_WIDTH;
       const nextWidth = Math.max(minWidth, resizeState.startWidth + delta);
       if (resizeState.column === 'method') {
         this.methodColumnWidth.set(nextWidth);
@@ -1120,87 +1319,35 @@ export class RequestsMainList {
       return;
     }
 
+    if (this.groupDragPending) {
+      this.handleGroupDragMove(event);
+      return;
+    }
+
     if (this.reorderPending() !== null || this.reorderDrag() !== null) {
       this.handleReorderMouseMove(event);
       return;
     }
 
-    if (this.dragStartRowId() === null) return;
-
-    if (!this.isDragging()) {
-      const delta = Math.abs(event.clientY - this.dragStartClientY());
-      if (delta > DRAG_THRESHOLD_PX) {
-        this.isDragging.set(true);
-        this.dragHasMoved.set(true);
-        const startReq = this.activeRequests().find((r) => r.id === this.dragStartRowId());
-        if (startReq) {
-          this.state.selectedIds.set(new Set([startReq.id]));
-          this.selectedCell.set({ requestId: startReq.id, column: 'name' });
-          this.lastClickedRowId.set(startReq.id);
-          this.syncWorkspaceSelection(startReq);
-        }
-      }
-    }
   }
 
-  /**
-   * Extends an in-progress drag selection to the row under the cursor.
-   *
-   * Why not per-row `mouseenter` (the old approach): with virtual scrolling
-   * only the ~15-20 visible rows exist in the DOM. Rows scrolled out of view
-   * have no element and would never fire events, and fast drags would skip
-   * rendered rows entirely. So we locate the target row arithmetically:
-   *
-   *   relativeY     = mouse Y inside the visible viewport (px from its top edge)
-   *   scrollOffset  = how far the list is currently scrolled down (px)
-   *   relativeY + scrollOffset = mouse Y within the *entire* virtual content
-   *
-   * Dividing that by the fixed row height (must match the viewport's
-   * `itemSize`) yields the index of the row under the cursor, which is then
-   * clamped to the list bounds. Finally we select every row between the drag
-   * start row and the row under the cursor.
-   */
-  onViewportMouseMove(event: MouseEvent): void {
-    if (!this.isDragging() || this.dragStartRowId() === null) return;
-
-    const viewport = this.viewport.elementRef.nativeElement;
-    const rect = viewport.getBoundingClientRect();
-    const relativeY = event.clientY - rect.top;
-    const scrollOffset = this.viewport.measureScrollOffset('top');
-    const rowHeight = this.rowHeight;
-    // Clamp so dragging above the first row or below the last row (or past the
-    // bottom edge of the content) keeps the selection within the list.
-    const rows = this.displayRows();
-    const rowIndex = Math.max(
-      0,
-      Math.min(Math.floor((scrollOffset + relativeY) / rowHeight), rows.length - 1),
-    );
-    // A smart view's heading row stands for the first request below it.
-    const row = rows[rowIndex]?.kind === 'heading' ? rows[rowIndex + 1] : rows[rowIndex];
-    if (row?.kind !== 'request') return;
-
-    const requests = this.filteredActiveRequests();
-    const currentReq = row.req;
-    const index = requests.findIndex((r) => r.id === currentReq.id);
-    if (index === -1) return;
-
-    const startIndex = requests.findIndex(r => r.id === this.dragStartRowId());
-    if (startIndex === -1) return;
-
-    // Select the whole span between the drag anchor and the current row.
-    const rangeStart = Math.min(startIndex, index);
-    const rangeEnd = Math.max(startIndex, index);
-    const next = new Set<number>();
-    for (let i = rangeStart; i <= rangeEnd; i++) {
-      next.add(requests[i].id);
+  onWindowMouseUp(event?: MouseEvent): void {
+    // Drop targets are worked out per animation frame; a quick release can
+    // come before the frame that saw the pointer's last move, so one more
+    // frame runs here at the release point.
+    if (event) {
+      this.reorderLastX = event.clientX;
+      this.reorderLastY = event.clientY;
     }
 
-    this.state.selectedIds.set(next);
-    this.selectedCell.set({ requestId: currentReq.id, column: 'name' });
-  }
+    if (this.groupDragPending) {
+      if (this.groupDrag()) this.renderGroupDragFrame();
+      this.finishGroupDrag();
+      return;
+    }
 
-  onWindowMouseUp(): void {
     if (this.reorderPending() !== null || this.reorderDrag() !== null) {
+      if (this.reorderDrag()) this.renderReorderFrame();
       const drag = this.reorderDrag();
       const consumedBySidebar = drag ? this.dragSession.tryDrop() : false;
       this.reorderPending.set(null);
@@ -1208,8 +1355,17 @@ export class RequestsMainList {
       this.stopReorderFrameLoop();
       document.body.classList.remove('reorder-dragging');
       this.dragSession.end();
+      const target = this.dropTarget;
+      this.dropTarget = null;
+      this.dropIntoGroupId.set(null);
       if (drag) {
         this.ignoreNextClick.set(true);
+        if (drag.arrange) {
+          if (!consumedBySidebar && target) {
+            this.applyLayout(moveRequests(this.collectionLayout(), new Set(drag.ids), target));
+          }
+          return;
+        }
         if (!consumedBySidebar && drag.fromIndex >= 0 && this.canReorderRows()) {
           // The insertion slot counts the dragged row itself; adjust for its
           // removal to get the final insert position.
@@ -1230,47 +1386,9 @@ export class RequestsMainList {
       return;
     }
 
-    if (this.dragStartRowId() === null) return;
-
-    const wasDragging = this.isDragging() || this.dragHasMoved();
-    if (wasDragging) {
-      this.ignoreNextClick.set(true);
-    }
-
-    this.dragStartRowId.set(null);
-    this.dragStartClientY.set(0);
-    this.isDragging.set(false);
-    this.dragHasMoved.set(false);
-
-    if (wasDragging) {
-      const req = this.activeRequests().find(r => this.selectedRowIds().has(r.id)) ?? null;
-      if (req) {
-        this.syncWorkspaceSelection(req);
-      }
-    }
   }
 
   // ---------- Row reorder drag ----------
-
-  onReorderHandleMouseDown(req: HttpRequestSummary, event: MouseEvent): void {
-    if (event.button !== 0) return;
-    // Keep the gesture away from row clicks, the multi-select drag and text
-    // selection: the handle owns this mousedown.
-    event.preventDefault();
-    event.stopPropagation();
-    // Defense in depth: the handle is hidden in multi-selection for selected
-    // rows, but re-check so a stale/hidden handle can never start a drag on
-    // one of the selected members.
-    if (this.selectedRowIds().size > 1 && this.selectedRowIds().has(req.id)) return;
-
-    this.dragSession.start({ requestIds: [req.id], request: req });
-    this.reorderPending.set({
-      requestId: req.id,
-      startY: event.clientY,
-      externalOnly: !this.canReorderRows(),
-      request: req,
-    });
-  }
 
   /**
    * Reorder drag powered by the same arithmetic-index technique as drag
@@ -1288,14 +1406,28 @@ export class RequestsMainList {
   private handleReorderMouseMove(event: MouseEvent): void {
     const pending = this.reorderPending();
     if (pending) {
-      if (Math.abs(event.clientY - pending.startY) <= DRAG_THRESHOLD_PX) return;
+      if (movedLessThanThreshold(event, pending)) return;
       this.reorderPending.set(null);
+      this.dragSession.start({
+        requestIds: pending.ids,
+        request: pending.request,
+        label: pending.ids.length === 1 ? `"${pending.request.name}"` : `${pending.ids.length} requests`,
+      });
+      if (!this.selectedRowIds().has(pending.requestId)) {
+        this.selectCell(pending.request, 'name', false);
+        this.lastClickedRowId.set(pending.requestId);
+      }
 
       if (pending.externalOnly) {
         this.reorderLastX = event.clientX;
         this.reorderLastY = event.clientY;
         this.reorderInsertIndex = 0;
-        this.reorderDrag.set({ request: pending.request, fromIndex: -1 });
+        this.reorderDrag.set({
+          request: pending.request,
+          fromIndex: -1,
+          ids: pending.ids,
+          arrange: pending.arrange,
+        });
         this.startReorderFrameLoop();
         document.body.classList.add('reorder-dragging');
         return;
@@ -1303,11 +1435,14 @@ export class RequestsMainList {
 
       const requests = this.filteredActiveRequests();
       const fromIndex = requests.findIndex(r => r.id === pending.requestId);
-      if (fromIndex === -1 || !this.canReorderRows()) return;
+      if (fromIndex === -1 || !this.canReorderRows()) {
+        this.dragSession.end();
+        return;
+      }
       this.reorderLastX = event.clientX;
       this.reorderLastY = event.clientY;
       this.reorderInsertIndex = fromIndex;
-      this.reorderDrag.set({ request: requests[fromIndex], fromIndex });
+      this.reorderDrag.set({ request: requests[fromIndex], fromIndex, ids: [pending.requestId], arrange: false });
       this.startReorderFrameLoop();
       // A body-level class (global CSS forces the grabbing cursor over every
       // element) — element-level cursor rules would otherwise win as the
@@ -1336,9 +1471,44 @@ export class RequestsMainList {
     const viewport = this.viewport.elementRef.nativeElement;
     const rect = viewport.getBoundingClientRect();
     const overSidebar =
-      drag.fromIndex < 0 ||
+      (drag.fromIndex < 0 && !drag.arrange) ||
       this.dragSession.hovered() !== null ||
       this.dragSession.overEmptyCollections();
+
+    if (drag.arrange) {
+      const over =
+        !overSidebar &&
+        this.reorderLastX >= rect.left &&
+        this.reorderLastX <= rect.right &&
+        this.reorderLastY >= rect.top &&
+        this.reorderLastY <= rect.bottom;
+      line.style.visibility = 'hidden';
+      this.dropTarget = null;
+      if (over) {
+        this.autoScrollReorder(rect);
+        const offset = this.viewport.measureScrollOffset('top');
+        const target = requestDropTarget(
+          this.displayRows(),
+          offset + this.reorderLastY - rect.top,
+          this.rowHeight,
+          this.reorderLastX > rect.left + NEST_POINTER_PX,
+        );
+        const layout = this.collectionLayout();
+        if (sameLayout(moveRequests(layout, new Set(drag.ids), target), layout)) {
+          // Dropping here changes nothing, so no line.
+          this.dropTarget = null;
+        } else {
+          this.dropTarget = target;
+          if (target.lineRow !== null) this.placeDropLine(line, rect, target.lineRow, offset, target.indent);
+        }
+      }
+      const into = this.dropTarget?.into ?? null;
+      if (into !== this.dropIntoGroupId()) this.dropIntoGroupId.set(into);
+      ghost.style.left = `${this.reorderLastX}px`;
+      ghost.style.top = `${this.reorderLastY}px`;
+      ghost.style.visibility = 'visible';
+      return;
+    }
 
     if (!overSidebar) {
       if (this.reorderLastY < rect.top + REORDER_EDGE_SCROLL_PX) {
@@ -1377,6 +1547,16 @@ export class RequestsMainList {
     // Hidden by CSS until first positioned, so the ghost never flashes at
     // its unpositioned coordinates.
     ghost.style.visibility = 'visible';
+  }
+
+  private autoScrollReorder(rect: DOMRect): void {
+    if (this.reorderLastY < rect.top + REORDER_EDGE_SCROLL_PX) {
+      this.viewport.scrollToOffset(
+        Math.max(0, this.viewport.measureScrollOffset('top') - REORDER_EDGE_SCROLL_STEP_PX),
+      );
+    } else if (this.reorderLastY > rect.bottom - REORDER_EDGE_SCROLL_PX) {
+      this.viewport.scrollToOffset(this.viewport.measureScrollOffset('top') + REORDER_EDGE_SCROLL_STEP_PX);
+    }
   }
 
   private startReorderFrameLoop(): void {
@@ -1420,6 +1600,8 @@ export class RequestsMainList {
   /** Aborts an in-progress reorder gesture without changing any order. */
   private cancelReorder(): boolean {
     if (this.reorderPending() === null && this.reorderDrag() === null) return false;
+    this.dropTarget = null;
+    this.dropIntoGroupId.set(null);
     this.reorderPending.set(null);
     this.reorderDrag.set(null);
     this.stopReorderFrameLoop();
@@ -1533,12 +1715,7 @@ export class RequestsMainList {
 
     const kind = this.activeViewKind();
     try {
-      if (kind === 'collection') {
-        const colors: Record<number, string | null> = {};
-        for (const id of ids) colors[id] = color;
-        this.requestApi.applyUserColors(colors);
-        await this.requestApi.bulkUpdateColor(ids, color);
-      } else if (kind === 'favourite') {
+      if (kind === 'favourite') {
         const favourite = this.state.selectedFavouriteCollection();
         if (!favourite) return;
         const idSet = new Set(ids);
@@ -1559,9 +1736,7 @@ export class RequestsMainList {
     } catch (err) {
       console.error('persisting request colour failed, reloading view', err);
       try {
-        if (kind === 'collection') {
-          await this.requestApi.loadAll();
-        } else if (kind === 'favourite') {
+        if (kind === 'favourite') {
           const favourite = this.state.selectedFavouriteCollection();
           if (favourite) await this.favouriteApi.loadRequestsForCollection(favourite.id);
         } else if (kind === 'script') {
@@ -1588,12 +1763,7 @@ export class RequestsMainList {
     if (ids.length === 0) return;
 
     try {
-      if (kind === 'collection') {
-        const colors: Record<number, string | null> = {};
-        for (const id of ids) colors[id] = null;
-        this.requestApi.applyUserColors(colors);
-        await this.requestApi.bulkUpdateColor(ids, null);
-      } else if (kind === 'favourite') {
+      if (kind === 'favourite') {
         const favourite = this.state.selectedFavouriteCollection();
         if (!favourite) return;
         this.favouriteApi.requests.set(this.favouriteApi.requests().map(r => ({ ...r, user_color: null })));
@@ -1608,9 +1778,7 @@ export class RequestsMainList {
     } catch (err) {
       console.error('clearing all request colours failed, reloading view', err);
       try {
-        if (kind === 'collection') {
-          await this.requestApi.loadAll();
-        } else if (kind === 'favourite') {
+        if (kind === 'favourite') {
           const favourite = this.state.selectedFavouriteCollection();
           if (favourite) await this.favouriteApi.loadRequestsForCollection(favourite.id);
         } else if (kind === 'script') {
@@ -1625,6 +1793,260 @@ export class RequestsMainList {
       }
     }
   }
+
+  // ---------- Groups ----------
+
+  /** Whether any selected request is in a group (offers "Remove from group"). */
+  protected readonly selectionInGroup = computed(() => {
+    const selected = this.selectedRowIds();
+    return this.filteredActiveRequests().some((r) => selected.has(r.id) && r.group_id != null);
+  });
+
+  /** A click on a heading picks a collection's group; only its arrow folds it. */
+  onGroupClick(entry: GroupEntry): void {
+    if (this.suppressHeadingClick) {
+      this.suppressHeadingClick = false;
+      return;
+    }
+    this.pickGroup(entry);
+  }
+
+  onFoldClick(entry: GroupEntry, event: Event): void {
+    event.stopPropagation();
+    if (this.suppressHeadingClick) {
+      this.suppressHeadingClick = false;
+      return;
+    }
+    this.toggleFold(entry);
+  }
+
+  private pickGroup(entry: GroupEntry): void {
+    if (entry.groupId === null) return;
+    this.dropRequestSelection();
+    this.selectedGroupId.set(entry.groupId);
+  }
+
+  private dropRequestSelection(): void {
+    this.clearSelection();
+    // Forgotten too, or the list refresh after the next command would select those rows again.
+    const key = this.activeGroupKey();
+    if (key !== null) this.selectionState.clearSelection(key);
+    // The inspector shows the group, not the request that was open.
+    this.state.selectedRequest.set(null);
+    this.state.selectedResponse.set(null);
+  }
+
+  onGroupContextMenu(entry: GroupEntry, event: MouseEvent, template: TemplateRef<{ $implicit: GroupEntry }>): void {
+    event.preventDefault();
+    event.stopPropagation();
+    if (entry.groupId === null) return;
+    this.pickGroup(entry);
+    this.contextMenu.open(template, entry, event.clientX, event.clientY);
+  }
+
+  // ---------- Group drag ----------
+
+  private groupDragPending: { groupId: number; label: string; startX: number; startY: number } | null = null;
+  readonly groupDrag = signal<{ groupId: number; label: string } | null>(null);
+  private groupTarget: DropTarget | null = null;
+  private groupDragFrame: number | null = null;
+  /** The click that ends a heading drag must not also fold the heading. */
+  private suppressHeadingClick = false;
+  private readonly groupGhost = viewChild<ElementRef<HTMLElement>>('groupGhost');
+  private readonly groupDropLine = viewChild<ElementRef<HTMLElement>>('groupDropLine');
+
+  onGroupMouseDown(entry: GroupEntry, event: MouseEvent): void {
+    this.suppressHeadingClick = false;
+    if (event.button !== 0 || entry.groupId === null) return;
+    if (!this.canArrange()) return;
+    event.preventDefault();
+    this.groupDragPending = { groupId: entry.groupId, label: entry.label, startX: event.clientX, startY: event.clientY };
+  }
+
+  private handleGroupDragMove(event: MouseEvent): void {
+    this.reorderLastX = event.clientX;
+    this.reorderLastY = event.clientY;
+    const pending = this.groupDragPending;
+    if (!pending || this.groupDrag()) return;
+    if (movedLessThanThreshold(event, pending)) return;
+    this.groupDrag.set({ groupId: pending.groupId, label: pending.label });
+    // Lets the sidebar take the group: another collection moves it whole.
+    const members = this.collectionLayout()
+      .filter((it) => it.kind === 'request' && it.groupId === pending.groupId)
+      .map((it) => it.id);
+    this.dragSession.start({ requestIds: members, groupIds: [pending.groupId], label: `"${pending.label}"` });
+    document.body.classList.add('reorder-dragging');
+    const loop = () => {
+      this.groupDragFrame = null;
+      if (!this.groupDrag()) return;
+      this.renderGroupDragFrame();
+      this.groupDragFrame = requestAnimationFrame(loop);
+    };
+    this.groupDragFrame = requestAnimationFrame(loop);
+  }
+
+  private renderGroupDragFrame(): void {
+    const ghost = this.groupGhost()?.nativeElement;
+    const line = this.groupDropLine()?.nativeElement;
+    if (!ghost || !line || !this.viewport) return;
+
+    const rect = this.viewport.elementRef.nativeElement.getBoundingClientRect();
+    ghost.style.left = `${this.reorderLastX}px`;
+    ghost.style.top = `${this.reorderLastY}px`;
+    ghost.style.visibility = 'visible';
+    if (this.dragSession.hovered() !== null || this.dragSession.overEmptyCollections()) {
+      this.groupTarget = null;
+      line.style.visibility = 'hidden';
+      return;
+    }
+    this.autoScrollReorder(rect);
+    const offset = this.viewport.measureScrollOffset('top');
+    const rows = this.displayRows();
+    const target = groupDropTarget(rows, offset + this.reorderLastY - rect.top, this.rowHeight);
+    const layout = this.collectionLayout();
+    const groupId = this.groupDrag()?.groupId;
+    if (groupId !== undefined && sameLayout(moveGroup(layout, groupId, target), layout)) {
+      // Dropping here changes nothing, so no line.
+      this.groupTarget = null;
+      line.style.visibility = 'hidden';
+    } else {
+      this.groupTarget = target;
+      this.placeDropLine(line, rect, target.lineRow ?? 0, offset, false);
+    }
+  }
+
+  private endGroupDrag(): { groupId: number; label: string } | null {
+    const drag = this.groupDrag();
+    this.groupDragPending = null;
+    if (!drag) return null;
+    this.groupDrag.set(null);
+    if (this.groupDragFrame !== null) cancelAnimationFrame(this.groupDragFrame);
+    this.groupDragFrame = null;
+    this.dragSession.end();
+    document.body.classList.remove('reorder-dragging');
+    this.suppressHeadingClick = true;
+    return drag;
+  }
+
+  private cancelGroupDrag(): boolean {
+    return this.groupDragPending !== null && this.endGroupDrag() !== null;
+  }
+
+  private finishGroupDrag(): void {
+    if (this.groupDrag() && this.dragSession.tryDrop()) {
+      this.groupTarget = null;
+      this.endGroupDrag();
+      return;
+    }
+    const drag = this.endGroupDrag();
+    const target = this.groupTarget;
+    this.groupTarget = null;
+    if (!drag || !target) return;
+    this.applyLayout(moveGroup(this.collectionLayout(), drag.groupId, target));
+  }
+
+  /** Puts the selected requests in a new group and starts renaming it. */
+  async groupSelection(): Promise<void> {
+    this.contextMenu.close();
+    const collection = this.state.selectedCollection();
+    const ids = [...this.selectedRowIds()];
+    if (!collection || ids.length === 0) return;
+    const name = freeGroupName(this.collectionGroups().map((g) => g.name));
+    try {
+      // Before the command: its list refresh can land before it returns.
+      this.dropRequestSelection();
+      const group = await this.groupApi.create(collection.id, name, ids);
+      this.selectedGroupId.set(group.id);
+      this.nameToFocus.set({ kind: 'group', id: group.id });
+      this.groupToReveal.set(group.id);
+    } catch (err) {
+      console.error('grouping requests failed', err);
+    }
+  }
+
+  /** A just-created group whose heading the list scrolls to once it is drawn. */
+  private readonly groupToReveal = signal<number | null>(null);
+
+  // The heading appears only after the group list reloads, a moment after
+  // the create returns, so this waits for it rather than scrolling at once.
+  private readonly revealGroup = afterRenderEffect(() => {
+    const id = this.groupToReveal();
+    if (id === null || !this.viewport) return;
+    const index = this.displayRows().findIndex((row) => row.kind === 'group' && row.groupId === id);
+    if (index < 0) return;
+    untracked(() => this.groupToReveal.set(null));
+    const offset = this.viewport.measureScrollOffset('top');
+    const size = this.viewport.getViewportSize();
+    const top = index * this.rowHeight;
+    if (top >= offset && top + this.rowHeight <= offset + size) return;
+    this.viewport.scrollToOffset(Math.max(0, top - (size - this.rowHeight) / 2));
+  });
+
+  async moveSelectionToGroup(groupId: number | null): Promise<void> {
+    this.contextMenu.close();
+    const ids = [...this.selectedRowIds()];
+    if (ids.length === 0) return;
+    try {
+      await this.groupApi.setRequests(groupId, ids);
+    } catch (err) {
+      console.error('moving requests to a group failed', err);
+    }
+  }
+
+  async ungroup(entry: GroupEntry): Promise<void> {
+    if (entry.groupId !== null) await this.ungroupById(entry.groupId);
+  }
+
+  async ungroupById(groupId: number): Promise<void> {
+    this.contextMenu.close();
+    if (this.selectedGroupId() === groupId) this.selectedGroupId.set(null);
+    try {
+      await this.groupApi.delete(groupId);
+    } catch (err) {
+      console.error('ungrouping failed', err);
+    }
+  }
+
+  /** Renames from the URL bar's name field; an empty or unchanged name keeps the old one. */
+  async renameGroupTo(group: RequestGroupRecord, value: string, field: HTMLInputElement): Promise<void> {
+    const name = value.trim();
+    if (!name || name === group.name) {
+      field.value = group.name;
+      return;
+    }
+    try {
+      await this.groupApi.update({ ...group, name });
+    } catch (err) {
+      console.error('renaming the group failed', err);
+    }
+  }
+
+  onGroupColorClick(group: RequestGroupRecord, slot: string | null): void {
+    const color = slot === group.color ? null : slot;
+    this.groupApi.update({ ...group, color }).catch((err) => console.error('colouring the group failed', err));
+  }
+
+  /** The heading menu's Rename: the group's name is edited in the toolbar. */
+  focusGroupName(groupId: number): void {
+    this.contextMenu.close();
+    if (this.selectedGroupId() !== groupId) {
+      const entry = this.displayRows().find((row) => row.kind === 'group' && row.groupId === groupId);
+      if (entry?.kind === 'group') this.pickGroup(entry);
+    }
+    this.nameToFocus.set({ kind: 'group', id: groupId });
+  }
+
+  /** Puts the cursor in the toolbar's name field once it shows the item asked for. */
+  private readonly focusNameField = afterRenderEffect(() => {
+    const target = this.nameToFocus();
+    if (!target) return;
+    const shown = target.kind === 'request' ? this.headerRequest()?.id : this.selectedGroup()?.id;
+    const field = (target.kind === 'request' ? this.requestNameField() : this.groupNameField())?.nativeElement;
+    if (shown !== target.id || !field) return;
+    field.focus();
+    field.select();
+    untracked(() => this.nameToFocus.set(null));
+  });
 
   // ---------- Context menu ----------
 
@@ -1667,10 +2089,9 @@ export class RequestsMainList {
     this.state.loading.set(true);
 
     try {
-      const duplicated: { originalId: number; request: HttpRequestSummary }[] = [];
-      for (const original of requests) {
-        duplicated.push({ originalId: original.id, request: await this.requestApi.duplicate(original.id) });
-      }
+      // One undoable command for the selection: the copies arrive together.
+      const copies = await this.requestApi.duplicateMany(requests.map((r) => r.id));
+      const duplicated = copies.map((request, i) => ({ originalId: requests[i].id, request }));
 
       const favourite = this.state.selectedFavouriteCollection();
       if (favourite) {
@@ -1691,9 +2112,14 @@ export class RequestsMainList {
         this.favouriteApi.loadMembershipForRequests(duplicatedRequests),
       ]);
 
+      // The copies become the selection, ready for the next action.
       const lastDuplicated = duplicatedRequests[duplicatedRequests.length - 1] ?? null;
       if (lastDuplicated) {
         this.selectCell(lastDuplicated, 'name');
+        if (duplicatedRequests.length > 1) {
+          this.state.selectedIds.set(new Set(duplicatedRequests.map((r) => r.id)));
+          this.rememberSelection(lastDuplicated.id);
+        }
       }
     } catch (err) {
       console.error(err);
@@ -1818,9 +2244,8 @@ export class RequestsMainList {
 
     this.state.loading.set(true);
     try {
-      for (const req of requests) {
-        await this.requestApi.move(req.id, collection.id, collection.project_id);
-      }
+      // One undoable command for the selection: the list updates once.
+      await this.groupApi.moveToCollection(collection.id, [], requests.map((r) => r.id));
 
       this.clearSelection();
       this.closeMoveCollectionModal();
@@ -1875,7 +2300,7 @@ export class RequestsMainList {
     this.columnResizeState.set({
       column,
       startX: event.clientX,
-      startWidth: column === 'method' ? this.methodColumnWidth() : this.nameColumnWidth(),
+      startWidth: column === 'method' ? this.effectiveMethodWidth() : this.nameColumnWidth(),
     });
   }
 
@@ -1933,9 +2358,9 @@ export class RequestsMainList {
     // A search could hide the new row; clear it so the rename field can show.
     this.requestSearchQuery.set('');
     this.selectCell(req, 'name');
-    this.startInlineNameEdit(req);
+    this.nameToFocus.set({ kind: 'request', id: req.id });
     // Scroll once the list has drawn the new row, so the offset isn't clamped
-    // to the old list height; the rename field focuses itself when it appears.
+    // to the old list height.
     afterNextRender(
       () => {
         const index = this.displayIndexById().get(req.id) ?? -1;
@@ -1976,78 +2401,24 @@ export class RequestsMainList {
     }
   }
 
+  /** Double-click on a row: the request opens in zen mode. */
   openZenMode(req: HttpRequestSummary | HttpBinnedRequestSummary, event: MouseEvent): void {
-    event.stopPropagation();
+    // A quick Ctrl/Shift click pair is selecting, not asking for zen mode.
+    if (event.ctrlKey || event.metaKey || event.shiftKey) return;
     this.contextMenu.close();
     if (this.state.showingBin()) return;
     this.selectCell(req as HttpRequestSummary, 'name');
     this.state.zenModeOpen.set(true);
   }
 
-  onCellDoubleClick(req: HttpRequestSummary | HttpBinnedRequestSummary, column: ColumnKey): void {
-    if (this.state.showingBin()) return;
-    const request = req as HttpRequestSummary;
-    if (column === 'name') {
-      this.startInlineNameEdit(request);
+  /** Renames from the toolbar's name field; an empty or unchanged name keeps the old one. */
+  protected async renameRequestTo(req: HttpRequestSummary, value: string, field: HTMLInputElement): Promise<void> {
+    const name = value.trim();
+    if (!name || name === req.name) {
+      field.value = req.name;
       return;
     }
-    if (column === 'scripts') {
-      this.openScriptPicker([request]);
-      return;
-    }
-    this.openEditModal(request, column);
-  }
-
-  // ---------- Inline name edit ----------
-
-  startInlineNameEdit(req: HttpRequestSummary): void {
-    this.contextMenu.close();
-    this.editingNameId.set(req.id);
-    this.editingNameValue.set(req.name);
-  }
-
-  cancelInlineNameEdit(): void {
-    this.editingNameId.set(null);
-    this.editingNameValue.set('');
-  }
-
-  async commitInlineNameEdit(req: HttpRequestSummary): Promise<void> {
-    if (this.editingNameId() !== req.id) return;
-
-    const value = this.editingNameValue();
-    this.cancelInlineNameEdit();
-    if (value === req.name) return;
-
-    await this.updateRequestField(req, 'name', value);
-  }
-
-  // ---------- Text edit modal ----------
-
-  openEditModal(req: HttpRequestSummary, column: ColumnKey): void {
-    this.contextMenu.close();
-    this.editModalRequest.set(req);
-    this.editModalColumn.set(column);
-    this.editModalValue.set(this.getCellValue(req, column));
-    this.editModalOpen.set(true);
-  }
-
-  closeEditModal(): void {
-    this.editModalOpen.set(false);
-    this.editModalRequest.set(null);
-    this.editModalColumn.set(null);
-    this.editModalValue.set('');
-  }
-
-  async saveEditModal(): Promise<void> {
-    const req = this.editModalRequest();
-    const column = this.editModalColumn();
-    if (!req || !column) return;
-
-    if (column === 'scripts') return;
-
-    const field = this.columnToRequestField(column);
-    await this.updateRequestField(req, field, this.editModalValue());
-    this.closeEditModal();
+    await this.updateRequestField(req, 'name', name);
   }
 
   protected async chooseMethod(req: HttpRequestSummary, method: string): Promise<void> {
@@ -2104,4 +2475,36 @@ export class RequestsMainList {
     this.favouriteApi.requests.update(patch);
     this.scriptRequests.update(patch);
   }
+}
+
+// Any direction counts: a drag straight across to the sidebar barely moves vertically.
+function movedLessThanThreshold(event: MouseEvent, start: { startX: number; startY: number }): boolean {
+  return Math.hypot(event.clientX - start.startX, event.clientY - start.startY) <= DRAG_THRESHOLD_PX;
+}
+
+const FOLDED_KEY = 'snaprq.folded';
+
+function loadFoldedKeys(): Set<string> {
+  try {
+    const raw: unknown = JSON.parse(localStorage.getItem(FOLDED_KEY) ?? '[]');
+    return new Set(Array.isArray(raw) ? raw.filter((k): k is string => typeof k === 'string') : []);
+  } catch {
+    return new Set();
+  }
+}
+
+function saveFoldedKeys(keys: Set<string>): void {
+  try {
+    localStorage.setItem(FOLDED_KEY, JSON.stringify([...keys]));
+  } catch {
+    // Storage can be full or disabled; folding still works for this session.
+  }
+}
+
+function freeGroupName(taken: string[]): string {
+  const names = new Set(taken);
+  if (!names.has('New group')) return 'New group';
+  let n = 2;
+  while (names.has(`New group ${n}`)) n++;
+  return `New group ${n}`;
 }

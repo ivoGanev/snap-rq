@@ -182,6 +182,10 @@ func OpenWith(dbPath string, beforeMigrate func(*sql.DB)) (*sql.DB, error) {
 		return nil, fmt.Errorf("migrating database: %w", err)
 	}
 
+	if err := createRequestGroups(db); err != nil {
+		return nil, fmt.Errorf("migrating database: %w", err)
+	}
+
 	if err := ensureDefaultCollection(db); err != nil {
 		return nil, fmt.Errorf("ensuring default collection: %w", err)
 	}
@@ -995,6 +999,47 @@ func addResponseRequestColumns(db *sql.DB) error {
 		if _, err := db.Exec(`ALTER TABLE responses ADD COLUMN ` + col + ` TEXT NOT NULL DEFAULT ''`); err != nil {
 			return fmt.Errorf("adding %s to responses: %w", col, err)
 		}
+	}
+	return nil
+}
+
+// createRequestGroups adds named groups of requests inside a collection. A
+// request is in at most one group; deleting the group keeps its requests.
+func createRequestGroups(db *sql.DB) error {
+	if _, err := db.Exec(`
+		CREATE TABLE IF NOT EXISTS request_groups (
+			id INTEGER PRIMARY KEY AUTOINCREMENT,
+			collection_id INTEGER NOT NULL,
+			name TEXT NOT NULL,
+			color TEXT,
+			FOREIGN KEY (collection_id) REFERENCES collections(id) ON DELETE CASCADE
+		);
+		CREATE INDEX IF NOT EXISTS idx_request_groups_collection_id ON request_groups(collection_id);
+	`); err != nil {
+		return fmt.Errorf("creating request_groups: %w", err)
+	}
+	if !columnExists(db, "request_groups", "sort_order") {
+		if _, err := db.Exec(`ALTER TABLE request_groups ADD COLUMN sort_order INTEGER NOT NULL DEFAULT 0`); err != nil {
+			return fmt.Errorf("adding sort_order to request_groups: %w", err)
+		}
+		// Groups were listed by name until they had an order of their own.
+		if _, err := db.Exec(`UPDATE request_groups SET sort_order = (
+			SELECT COUNT(*) FROM request_groups g
+			WHERE g.collection_id = request_groups.collection_id
+			  AND (g.name < request_groups.name OR (g.name = request_groups.name AND g.id < request_groups.id)))`); err != nil {
+			return fmt.Errorf("numbering request groups: %w", err)
+		}
+	}
+	if !columnExists(db, "http_requests", "group_id") {
+		if _, err := db.Exec(`ALTER TABLE http_requests ADD COLUMN group_id INTEGER
+			REFERENCES request_groups(id) ON DELETE SET NULL`); err != nil {
+			return fmt.Errorf("adding group_id to http_requests: %w", err)
+		}
+	}
+	// Deleting a group clears its requests' group_id, and finding emptied
+	// groups counts by it; without an index both scan every request.
+	if _, err := db.Exec(`CREATE INDEX IF NOT EXISTS idx_http_requests_group_id ON http_requests(group_id)`); err != nil {
+		return fmt.Errorf("indexing http_requests.group_id: %w", err)
 	}
 	return nil
 }

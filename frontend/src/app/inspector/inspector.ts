@@ -40,6 +40,9 @@ const PANES: { readonly [K in InspectorContent['kind']]: Type<unknown> } = {
   script: ScriptPane,
 };
 
+/** A picked group has nothing to inspect. */
+const NOTHING: InspectorContent = { kind: 'message', text: '' };
+
 const MULTI_SELECTION: InspectorContent = { kind: 'message', text: 'You are in multi selection mode.' };
 
 /**
@@ -59,6 +62,7 @@ export class Inspector {
   private readonly state = inject(WorkspaceStateService);
 
   protected readonly content = computed<InspectorContent>(() => {
+    if (this.state.selectedGroupId() !== null) return NOTHING;
     const view = this.state.view();
     if (this.state.multiSelectionActive() && !(view && 'inspectsMultiSelection' in view)) return MULTI_SELECTION;
 

@@ -1,18 +1,106 @@
-@use '../../styles/buttons' as btn;
-
 .column-header--requests {
   position: relative;
   z-index: 50;
   justify-content: flex-start;
   align-items: stretch;
   gap: 0;
-  height: 52px;
+  height: var(--list-header-height);
+  container-type: inline-size;
   padding: 0;
   --header-control-height: 100%;
 }
 
 .header-spacer {
   flex: 1 1 auto;
+  display: flex;
+  align-items: center;
+}
+
+.header-hint {
+  padding: 0 var(--s-4);
+  font-size: 0.8125rem;
+  color: var(--muted);
+}
+
+.group-tools {
+  flex: 1 1 auto;
+  display: flex;
+  align-items: center;
+  gap: var(--s-3);
+  min-width: 0;
+  padding: 0 var(--s-3);
+}
+
+.group-tools-name {
+  flex: 1 1 auto;
+  min-width: 0;
+  height: 34px;
+  padding: 0 var(--s-2);
+  font-family: var(--font-display);
+  font-size: 0.875rem;
+  font-weight: 700;
+  color: var(--text);
+  background: transparent;
+  border: 1px solid transparent;
+  border-radius: var(--radius);
+  --wails-draggable: no-drag;
+}
+
+.group-tools-name:hover {
+  border-color: var(--glass-border);
+}
+
+.group-tools-name:focus {
+  outline: none;
+  border-color: var(--accent);
+}
+
+.group-tools .color-picker {
+  display: flex;
+  align-items: center;
+  gap: var(--s-2);
+}
+
+.group-tools .color-dot {
+  flex: 0 0 auto;
+  width: 18px;
+  height: 18px;
+  padding: 0;
+  background: var(--dot-color);
+  border: 2px solid transparent;
+  border-radius: 50%;
+  cursor: pointer;
+  transition:
+    transform 0.12s ease,
+    border-color 0.15s ease,
+    box-shadow 0.2s ease;
+  --wails-draggable: no-drag;
+}
+
+.group-tools .color-dot:hover {
+  transform: scale(1.18);
+  box-shadow: 0 0 10px var(--dot-color);
+}
+
+.group-tools .color-dot.is-active {
+  border-color: var(--accent-3, var(--text));
+  box-shadow:
+    0 0 0 2px var(--surface-solid),
+    0 0 12px var(--dot-color);
+}
+
+.group-tools .color-dot--clear {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  background: transparent;
+  border: 2px solid var(--glass-border);
+  color: var(--muted);
+}
+
+.group-tools .color-dot--clear svg {
+  width: 9px;
+  height: 9px;
 }
 
 // Method, URL and Send drawn as one bar.
@@ -25,12 +113,13 @@
 }
 
 // Wide enough for OPTIONS, so switching methods doesn't move the URL.
+// The method and name fields sit over their columns below.
 .header-method-select {
   flex: 0 0 auto;
   align-items: center;
-  width: 140px;
+  width: calc(var(--action-col-width, 44px) + max(60px, var(--method-col-width, 100px)));
   box-sizing: border-box;
-  padding: 0 var(--s-3);
+  padding: 0 var(--s-2) 0 var(--action-col-width, 44px);
   font-size: 0.8125rem;
   font-weight: 800;
   letter-spacing: 0.04em;
@@ -43,6 +132,30 @@
   &:hover {
     background: var(--hover-highlight);
   }
+}
+
+.header-name-field {
+  flex: 0 0 auto;
+  width: max(120px, var(--name-col-width, 200px));
+  box-sizing: border-box;
+  height: 100%;
+  padding: 0 var(--s-2);
+  font-size: 0.875rem;
+  font-weight: 600;
+  color: var(--text);
+  background: transparent;
+  border: 1px solid transparent;
+  border-left: 1px solid var(--glass-border);
+  --wails-draggable: no-drag;
+}
+
+.header-name-field:hover {
+  background: var(--hover-bg);
+}
+
+.header-name-field:focus {
+  outline: none;
+  border-color: var(--focus-border);
 }
 
 .header-url-box {
@@ -68,9 +181,66 @@
 }
 
 // Fixed width, so the ✓ after copying doesn't move the URL.
+.selection-tools {
+  flex: 1 1 auto;
+  display: flex;
+  align-items: center;
+  gap: 2px;
+  min-width: 0;
+  padding: 0 8px;
+  overflow: hidden;
+}
+
+.selection-tool {
+  flex: 0 0 auto;
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  height: 30px;
+  padding: 0 8px;
+  font-size: 0.8125rem;
+  white-space: nowrap;
+  color: var(--text);
+  background: transparent;
+  border: none;
+  border-radius: var(--radius);
+  cursor: pointer;
+  transition: background-color 0.12s ease;
+  --wails-draggable: no-drag;
+}
+
+.selection-tool svg {
+  flex: 0 0 auto;
+  width: 16px;
+  height: 16px;
+  color: var(--muted);
+}
+
+.selection-tool:hover {
+  background-color: var(--hover-highlight);
+}
+
+.selection-tool:hover svg {
+  color: var(--text);
+}
+
+.selection-tool--danger:hover,
+.selection-tool--danger:hover svg {
+  color: var(--danger-text);
+}
+
+// Too narrow for every label: icons only, with the label in the tooltip.
+@container (max-width: 700px) {
+  .selection-tool-label {
+    display: none;
+  }
+}
+
 .selection-count {
   align-self: center;
-  padding: 0 var(--s-3);
+  flex: 0 0 auto;
+  white-space: nowrap;
+  padding: 0 12px 0 8px;
   font-family: var(--font-display);
   font-size: 0.75rem;
   font-weight: 700;
@@ -91,11 +261,6 @@
   display: flex;
   flex-direction: column;
   min-height: 0;
-}
-
-.spreadsheet-wrapper.is-dragging {
-  cursor: cell;
-  user-select: none;
 }
 
 .spreadsheet-wrapper.is-resizing {
@@ -167,21 +332,7 @@
     var(--action-col-width, 44px)
     minmax(60px, var(--method-col-width, 100px))
     minmax(120px, var(--name-col-width, 200px))
-    minmax(120px, 1fr)
-    var(--usage-col-width,);
-}
-
-.spreadsheet-wrapper.has-usage {
-  --usage-col-width: 76px;
-}
-
-.spreadsheet-cell--usage {
-  justify-content: center;
-}
-
-.spreadsheet-header-cell--usage .spreadsheet-header-button {
-  justify-content: center;
-  padding: 0 var(--s-1);
+    minmax(120px, 1fr);
 }
 
 .spreadsheet-header {
@@ -242,7 +393,8 @@
   align-items: flex-end;
   gap: var(--s-1);
   height: 38px;
-  padding: 0 var(--s-3) 6px;
+  // The arrow sits at the start of the method column, where the group's guide line drops from.
+  padding: 0 var(--s-3) 6px var(--action-col-width, 44px);
   box-sizing: border-box;
   border-bottom: 1px solid var(--glass-border);
   user-select: none;
@@ -261,6 +413,160 @@
   font-size: 0.75rem;
   color: var(--muted);
   opacity: 0.7;
+}
+
+.spreadsheet-heading {
+  position: relative;
+}
+
+.spreadsheet-heading.is-group {
+  cursor: pointer;
+  transition: background-color 0.15s ease;
+}
+
+.spreadsheet-heading.is-group:hover {
+  background-color: var(--hover-bg);
+}
+
+.spreadsheet-heading.is-group .spreadsheet-heading-label {
+  color: var(--text);
+}
+
+// The same look as a selected request; the extra .is-group outranks :hover,
+// so the heading shows as selected while the pointer is still on it.
+.spreadsheet-heading.is-group.is-selected {
+  background: linear-gradient(
+    90deg,
+    var(--selected-bg) 0%,
+    color-mix(in srgb, var(--selected-bg) 35%, transparent) 100%
+  );
+  box-shadow: inset 0 0 0 2px var(--selected-border);
+}
+
+.spreadsheet-heading.is-drag-source {
+  opacity: 0.45;
+}
+
+.fold-toggle {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  flex: 0 0 auto;
+  width: 22px;
+  height: 22px;
+  padding: 0;
+  color: var(--muted);
+  background: transparent;
+  border: none;
+  border-radius: 4px;
+  cursor: pointer;
+  transition:
+    transform 0.15s ease,
+    color 0.12s ease,
+    background-color 0.12s ease;
+  --wails-draggable: no-drag;
+}
+
+.fold-toggle:hover {
+  color: var(--text);
+  background-color: var(--hover-highlight);
+}
+
+.fold-toggle svg {
+  width: 16px;
+  height: 16px;
+}
+
+.fold-toggle.is-collapsed {
+  transform: rotate(-90deg);
+}
+
+.spreadsheet-row.is-nested .spreadsheet-cell--method,
+.method-probe .spreadsheet-cell--method {
+  padding-left: calc(var(--s-3) + 16px);
+}
+
+// A badge keeps its full width; the column's minimum leaves room for it.
+.spreadsheet-cell--method .request-method {
+  flex-shrink: 0;
+  white-space: nowrap;
+}
+
+// Off-screen badges the method column's minimum width is measured from.
+.method-probe {
+  position: absolute;
+  top: 0;
+  left: 0;
+  display: block;
+  height: auto;
+  visibility: hidden;
+  pointer-events: none;
+}
+
+.method-probe .spreadsheet-cell--method {
+  display: inline-flex;
+  flex-direction: column;
+  align-items: flex-start;
+}
+
+// Tree guides: a line drops from a group's arrow and branches to each of its
+// requests; the last one gets a corner. Drawn on the rows, so they follow
+// scrolling and drags for free.
+.spreadsheet-heading,
+.spreadsheet-row {
+  --guide-x: calc(var(--action-col-width, 44px) + 10px);
+  --guide-color: var(--glass-border);
+}
+
+.spreadsheet-heading.has-color,
+.spreadsheet-row.in-coloured-group {
+  --guide-color: var(--row-color);
+}
+
+// A coloured group is marked by its guide lines and this dot by its name.
+.group-dot {
+  flex: 0 0 auto;
+  align-self: flex-end;
+  width: 8px;
+  height: 8px;
+  margin-bottom: 3px;
+  border-radius: 50%;
+  background: var(--row-color);
+}
+
+.spreadsheet-heading.has-guide::after {
+  content: '';
+  position: absolute;
+  left: var(--guide-x);
+  top: calc(100% - 8px);
+  bottom: -1px;
+  width: 1px;
+  background: var(--guide-color);
+  pointer-events: none;
+}
+
+.spreadsheet-row.is-nested::after {
+  content: '';
+  position: absolute;
+  left: var(--guide-x);
+  top: 0;
+  bottom: -1px;
+  width: calc(var(--s-3) + 16px - 10px - 6px);
+  background:
+    linear-gradient(var(--guide-color), var(--guide-color)) left top / 1px 100% no-repeat,
+    linear-gradient(var(--guide-color), var(--guide-color)) left 50% / 100% 1px no-repeat;
+  pointer-events: none;
+}
+
+.spreadsheet-row.is-nested.is-last-in-group::after {
+  background-size:
+    1px 50%,
+    100% 1px;
+}
+
+.spreadsheet-row.is-drop-target,
+.spreadsheet-heading.is-drop-target {
+  background: color-mix(in srgb, var(--accent) 14%, transparent);
 }
 
 .spreadsheet-header-cell--method .spreadsheet-header-button {
@@ -291,13 +597,15 @@
 .spreadsheet-row {
   height: 38px;
   border-bottom: 1px solid var(--glass-border);
+  // Only the colour fades (hover, selection); the stripe is an image, so a
+  // row that changes stripe when rows above it fold swaps at once.
   transition:
-    background 0.15s ease,
+    background-color 0.15s ease,
     box-shadow 0.15s ease;
 }
 
-.spreadsheet-row:nth-child(even) {
-  background: var(--row-even-bg);
+.spreadsheet-row.is-even {
+  background-image: linear-gradient(var(--row-even-bg), var(--row-even-bg));
 }
 
 .spreadsheet-row:hover {
@@ -339,10 +647,6 @@
     inset -2px 0 0 0 var(--selection-color);
 }
 
-.spreadsheet-row.is-active-drag-row {
-  background: var(--selected-bg);
-}
-
 // User-assigned colour: a left accent bar always shows; a soft tint sits
 // behind non-selected/non-hover rows (selection/hover backgrounds win).
 .spreadsheet-row {
@@ -350,7 +654,7 @@
 }
 
 .spreadsheet-row.has-color {
-  background-color: var(--row-tint);
+  background-color: var(--row-tint, transparent);
 }
 
 .spreadsheet-row.has-color::before {
@@ -359,10 +663,11 @@
   left: 0;
   top: 0;
   bottom: 0;
-  width: 3px;
+  width: 5px;
   background: var(--row-color);
   pointer-events: none;
 }
+
 
 .spreadsheet-cell {
   display: flex;
@@ -391,53 +696,6 @@
   justify-content: center;
   gap: 4px;
   padding: 4px;
-}
-
-// Three-dot reorder handle; rendered on every row of user-orderable views
-// (collections / favourites / scripts) and revealed on row hover or selection.
-.drag-handle {
-  display: inline-flex;
-  align-items: center;
-  justify-content: center;
-  flex: 0 0 auto;
-  width: 24px;
-  height: 24px;
-  padding: 0;
-  color: var(--muted);
-  background: transparent;
-  border: none;
-  border-radius: var(--radius);
-  cursor: grab;
-  opacity: 0;
-  transition:
-    color 0.15s ease,
-    opacity 0.15s ease;
-  --wails-draggable: no-drag;
-}
-
-.drag-handle svg {
-  width: 16px;
-  height: 16px;
-}
-
-.spreadsheet-row:hover .drag-handle,
-.spreadsheet-row.is-selected .drag-handle {
-  opacity: 1;
-}
-
-// In multi-selection mode a selected row must not offer a drag handle
-// (reordering one member of a multi-selection is ambiguous), not even on
-// hover. Handles on unselected rows still work.
-.spreadsheet-wrapper.is-multi-selecting .spreadsheet-row.is-selected .drag-handle {
-  opacity: 0;
-}
-
-.drag-handle:hover {
-  color: var(--text);
-}
-
-.drag-handle:active {
-  cursor: grabbing;
 }
 
 // The row being dragged stays in place but dims; the ghost follows the cursor.
@@ -555,64 +813,6 @@
   text-decoration-color: color-mix(in srgb, var(--accent-3, var(--accent)) 70%, transparent);
 }
 
-.inline-name-input {
-  width: 100%;
-  min-width: 0;
-  height: 18px;
-  margin: 0;
-  padding: 0 4px;
-  font: inherit;
-  font-weight: 600;
-  color: var(--text);
-  background: var(--input-bg);
-  border: 1px solid var(--selected-border);
-  border-radius: 4px;
-  outline: none;
-  box-shadow: 0 0 0 2px var(--focus-ring);
-  --wails-draggable: no-drag;
-}
-
-.zen-mode-button {
-  display: inline-flex;
-  align-items: center;
-  justify-content: center;
-  width: 100%;
-  max-width: 36px;
-  height: 100%;
-  padding: 0;
-  color: var(--muted);
-  background: transparent;
-  border: none;
-  border-radius: 6px;
-  cursor: pointer;
-  opacity: 0;
-  visibility: hidden;
-  transform: translateX(-4px);
-  transition:
-    opacity 0.15s ease,
-    transform 0.15s ease,
-    visibility 0.15s ease,
-    background 0.15s ease;
-  --wails-draggable: no-drag;
-  @include btn.btn-ghost;
-}
-
-.zen-mode-button svg {
-  width: 18px;
-  height: 18px;
-}
-
-.spreadsheet-row:hover .zen-mode-button,
-.spreadsheet-row.is-selected .zen-mode-button {
-  opacity: 1;
-  visibility: visible;
-  transform: translateX(0);
-}
-
-.zen-mode-button:hover {
-  background: var(--hover-highlight);
-}
-
 .request-method {
   display: inline-block;
   font-size: 0.6875rem;
@@ -714,31 +914,6 @@
 
 .move-collection-modal {
   width: min(420px, calc(100vw - 2 * var(--s-4)));
-}
-
-// The URL editor benefits from room: long URLs and variable chips.
-.edit-modal {
-  width: min(920px, calc(100vw - 2 * var(--s-4)));
-}
-
-// Single-line CodeMirror URL editor inside the edit modal, styled like the
-// text inputs used by the other modal fields.
-.modal-url-editor {
-  display: block;
-  border: 1px solid var(--glass-border);
-  border-radius: var(--radius);
-  background: var(--input-bg);
-  overflow: hidden;
-}
-
-.modal-url-editor:focus-within {
-  border-color: var(--focus-border);
-  box-shadow: 0 0 0 2px var(--focus-ring);
-}
-
-.edit-textarea--modal {
-  min-height: 180px;
-  resize: vertical;
 }
 
 .collection-list {

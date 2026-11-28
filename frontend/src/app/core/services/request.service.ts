@@ -145,10 +145,11 @@ export class RequestApiService {
     });
   }
 
-  async duplicate(id: number): Promise<HttpRequest> {
-    const duplicated = await this.commands.execute<HttpRequest>('request.duplicate', { id });
-    this.addOrReplace(duplicated);
-    return duplicated;
+  /** Copies several requests in one undoable step; the store gets them in one write. */
+  async duplicateMany(ids: number[]): Promise<HttpRequest[]> {
+    const copies = await this.commands.execute<HttpRequest[]>('request.duplicate_many', { ids });
+    this.upsertMany(copies ?? []);
+    return copies ?? [];
   }
 
   async getFull(id: number): Promise<HttpRequest> {
@@ -196,12 +197,6 @@ export class RequestApiService {
   }
 
   /** Moves a request to a different collection, appended to its order. */
-  async move(requestId: number, collectionId: number, projectId: number): Promise<void> {
-    const full = await this.getFull(requestId);
-    const updated = await this.update({ ...full, collection_id: collectionId, project_id: projectId });
-    this.patch(requestId, { user_sort_order: updated.user_sort_order });
-  }
-
   async bulkUpdateBody(ids: number[], body: string, bodyType: string): Promise<void> {
     await this.commands.execute('request.bulk_set', { ids, field: 'body', value: body });
     await this.commands.execute('request.bulk_set', { ids, field: 'body_type', value: bodyType });
@@ -374,6 +369,29 @@ export class RequestApiService {
     });
   }
 
+  /** Adds or replaces the given requests in ONE signal write. */
+  upsertMany(reqs: HttpRequestSummary[]): void {
+    if (reqs.length === 0) return;
+    this.allRequests.update(map => {
+      const next = { ...map };
+      for (const req of reqs) next[req.id] = req;
+      return next;
+    });
+  }
+
+  /** Applies changes to several requests in ONE signal write; unknown ids are skipped. */
+  patchMany(changes: Map<number, Partial<HttpRequestSummary>>): void {
+    if (changes.size === 0) return;
+    this.allRequests.update(map => {
+      const next = { ...map };
+      for (const [id, change] of changes) {
+        const existing = next[id];
+        if (existing) next[id] = { ...existing, ...change };
+      }
+      return next;
+    });
+  }
+
   /** Drops the given requests in ONE signal write. */
   removeMany(ids: number[]): void {
     if (ids.length === 0) return;
@@ -436,9 +454,7 @@ export class RequestApiService {
     const summaries = await this.getSummariesByIds(change.ids);
     const present = new Set(summaries.map(s => s.id));
 
-    for (const s of summaries) {
-      this.addOrReplace(s);
-    }
+    this.upsertMany(summaries);
     const gone = change.ids.filter(id => !present.has(id));
     if (gone.length > 0) {
       this.removeMany(gone);
