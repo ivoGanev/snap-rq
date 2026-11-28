@@ -148,7 +148,7 @@
   }
 }
 
-@if (activeGroupName() && activeRequests().length > 0 && filteredActiveRequests().length === 0) {
+@if (activeGroupName() && activeRequests().length > 0 && displayRows().length === 0) {
   <div class="state-message">No requests match your search.</div>
 }
 

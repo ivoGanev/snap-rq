@@ -253,4 +253,30 @@ export function listToolbarTests(): void {
     await reopen(page, name);
     expect(await layout(page)).toEqual(folded);
   });
+
+  test('a collection holding one folded group shows its heading, not a no-match message', async ({ page }) => {
+    await openApp(page);
+    const name = `one group ${Date.now()}`;
+    await page.evaluate(async (name) => {
+      const { commands } = window.snaprq;
+      const [project] = await commands.execute<{ id: number }[]>('project.list', {});
+      const collection = await commands.execute<{ id: number }>('collection.create', { project_id: project.id, name });
+      const created = await commands.execute<{ id: number }[]>('request.create_many', {
+        requests: ['inside one', 'inside two'].map((n) => ({ collection_id: collection.id, name: n, url: 'https://example.com', method: 'GET' })),
+      });
+      await commands.execute('group.create', { collection_id: collection.id, name: 'Only', request_ids: created.map((r) => r.id) });
+    }, name);
+    await page.reload();
+    await page.waitForFunction(() => window.snaprq?.workspace.view() != null);
+    await page.locator(`.group-list-item[data-item-kind="collection"][data-item-name="${name}"]`).dispatchEvent('click');
+    const message = page.locator('.state-message', { hasText: 'No requests match your search' });
+
+    await heading(page, 'Only').locator('.fold-toggle').click();
+    await expect(page.locator('.spreadsheet-row')).toHaveCount(0);
+    await expect(heading(page, 'Only')).toBeVisible();
+    await expect(message).toHaveCount(0);
+
+    await page.evaluate(() => window.snaprq.workspace.requestSearchQuery.set('nothing matches this'));
+    await expect(message).toBeVisible();
+  });
 }
