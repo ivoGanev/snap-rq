@@ -96,7 +96,7 @@ func (f *fx) text(query string, args ...any) string {
 // undo step and blur what the test undoes.
 func (f *fx) request(name string) int64 {
 	f.t.Helper()
-	res, err := f.db.Exec(`INSERT INTO http_requests (collection_id, name, url, method) VALUES (?, ?, ?, 'GET')`,
+	res, err := f.db.Exec(`INSERT INTO http_requests (collection_id, name, url, method, body) VALUES (?, ?, ?, 'GET', '')`,
 		f.collectionID, name, "http://"+name)
 	if err != nil {
 		f.t.Fatal(err)

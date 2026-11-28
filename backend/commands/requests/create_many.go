@@ -21,8 +21,7 @@ type CreateMany struct{ tx *sql.Tx }
 func NewCreateMany(tx *sql.Tx) commands.Command { return &CreateMany{tx: tx} }
 
 func (CreateMany) Info() commands.Info {
-	// Distinct: merged quick repeats would keep only the newest batch to undo.
-	return commands.Info{FunctionID: "request.create_many", Label: "Create Requests", Distinct: true}
+	return commands.Info{FunctionID: "request.create_many", Label: "Create Requests"}
 }
 
 func (CreateMany) Snapshot(_ json.RawMessage) (any, error) { return nil, nil }

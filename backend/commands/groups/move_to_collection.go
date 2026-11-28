@@ -20,7 +20,7 @@ type MoveToCollection struct{ tx *sql.Tx }
 func NewMoveToCollection(tx *sql.Tx) commands.Command { return &MoveToCollection{tx: tx} }
 
 func (MoveToCollection) Info() commands.Info {
-	return commands.Info{FunctionID: "group.move_to_collection", Label: "Move to Collection", Distinct: true}
+	return commands.Info{FunctionID: "group.move_to_collection", Label: "Move to Collection"}
 }
 
 type moveInput struct {

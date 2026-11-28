@@ -18,8 +18,7 @@ type DuplicateMany struct{ tx *sql.Tx }
 func NewDuplicateMany(tx *sql.Tx) commands.Command { return &DuplicateMany{tx: tx} }
 
 func (DuplicateMany) Info() commands.Info {
-	// Distinct: merged quick repeats would keep only the newest copies to undo.
-	return commands.Info{FunctionID: "request.duplicate_many", Label: "Duplicate Requests", Distinct: true}
+	return commands.Info{FunctionID: "request.duplicate_many", Label: "Duplicate Requests"}
 }
 
 func (DuplicateMany) Snapshot(_ json.RawMessage) (any, error) { return nil, nil }
