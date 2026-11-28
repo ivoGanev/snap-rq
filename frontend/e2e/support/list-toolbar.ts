@@ -305,4 +305,35 @@ export function listToolbarTests(): void {
       .poll(() => page.locator('.spreadsheet-row.is-selected .spreadsheet-cell--name').allInnerTexts())
       .toEqual(['alpha', 'bravo', 'charlie']);
   });
+
+  test('grouping scrolls the list to the new group’s heading', async ({ page }) => {
+    await openApp(page);
+    const name = `long ${Date.now()}`;
+    await page.evaluate(async (name) => {
+      const { commands } = window.snaprq;
+      const [project] = await commands.execute<{ id: number }[]>('project.list', {});
+      const collection = await commands.execute<{ id: number }>('collection.create', { project_id: project.id, name });
+      await commands.execute('request.create_many', {
+        requests: Array.from({ length: 60 }, (_, i) => ({
+          collection_id: collection.id,
+          name: `r ${String(i).padStart(2, '0')}`,
+          url: 'https://example.com',
+          method: 'GET',
+        })),
+      });
+    }, name);
+    await page.reload();
+    await page.waitForFunction(() => window.snaprq?.workspace.view() != null);
+    await page.locator(`.group-list-item[data-item-kind="collection"][data-item-name="${name}"]`).dispatchEvent('click');
+
+    await url(page, 'r 00').click();
+    await page.locator('.spreadsheet-viewport').evaluate((el) => (el.scrollTop = el.scrollHeight));
+    await url(page, 'r 59').click({ modifiers: ['ControlOrMeta'] });
+    await page.keyboard.press('ControlOrMeta+g');
+
+    const heading = page.locator('.spreadsheet-heading', { hasText: 'New group' });
+    await expect(heading).toBeInViewport();
+    await expect(page.locator('.group-tools-name')).toBeFocused();
+  });
 }
+

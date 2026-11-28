@@ -1958,10 +1958,29 @@ export class RequestsMainList {
       const group = await this.groupApi.create(collection.id, name, ids);
       this.selectedGroupId.set(group.id);
       this.nameToFocus.set({ kind: 'group', id: group.id });
+      this.groupToReveal.set(group.id);
     } catch (err) {
       console.error('grouping requests failed', err);
     }
   }
+
+  /** A just-created group whose heading the list scrolls to once it is drawn. */
+  private readonly groupToReveal = signal<number | null>(null);
+
+  // The heading appears only after the group list reloads, a moment after
+  // the create returns, so this waits for it rather than scrolling at once.
+  private readonly revealGroup = afterRenderEffect(() => {
+    const id = this.groupToReveal();
+    if (id === null || !this.viewport) return;
+    const index = this.displayRows().findIndex((row) => row.kind === 'group' && row.groupId === id);
+    if (index < 0) return;
+    untracked(() => this.groupToReveal.set(null));
+    const offset = this.viewport.measureScrollOffset('top');
+    const size = this.viewport.getViewportSize();
+    const top = index * this.rowHeight;
+    if (top >= offset && top + this.rowHeight <= offset + size) return;
+    this.viewport.scrollToOffset(Math.max(0, top - (size - this.rowHeight) / 2));
+  });
 
   async moveSelectionToGroup(groupId: number | null): Promise<void> {
     this.contextMenu.close();
