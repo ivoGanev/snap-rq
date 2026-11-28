@@ -6,6 +6,7 @@ import { ScriptApiService } from './script.service';
 import { CollectionApiService } from './collection.service';
 import { WorkspaceStateService } from './workspace-state.service';
 import { ToastService } from './toast.service';
+import { GroupApiService } from './group.service';
 
 export type DropKind = 'collection' | 'favourite' | 'script';
 
@@ -16,8 +17,14 @@ export interface DropTarget {
 }
 
 export interface DragSession {
+  /** The dragged requests; a dragged group's own requests too. */
   requestIds: number[];
-  request: HttpRequestSummary;
+  /** Dragged groups, which move to another collection whole. */
+  groupIds?: number[];
+  /** What the toasts call the dragged items, e.g. `"login"` or `3 requests`. */
+  label: string;
+  /** The request under the pointer when one was dragged. */
+  request?: HttpRequestSummary;
 }
 
 /**
@@ -34,6 +41,7 @@ export class DragSessionService {
   private readonly collectionApi = inject(CollectionApiService);
   private readonly state = inject(WorkspaceStateService);
   private readonly toast = inject(ToastService);
+  private readonly groupApi = inject(GroupApiService);
 
   readonly active = signal<DragSession | null>(null);
   readonly hovered = signal<DropTarget | null>(null);
@@ -41,6 +49,7 @@ export class DragSessionService {
 
   readonly createCollectionRequested = signal(false);
   private pendingRequestIds: number[] = [];
+  private pendingGroupIds: number[] = [];
   private pendingProjectId: number | null = null;
 
   start(session: DragSession): void {
@@ -77,6 +86,7 @@ export class DragSessionService {
       const project = this.state.selectedProject();
       if (!project) return false;
       this.pendingRequestIds = session.requestIds;
+      this.pendingGroupIds = session.groupIds ?? [];
       this.pendingProjectId = project.id;
       this.createCollectionRequested.set(true);
       return true;
@@ -93,6 +103,7 @@ export class DragSessionService {
 
   cancelCreateCollection(): void {
     this.pendingRequestIds = [];
+    this.pendingGroupIds = [];
     this.pendingProjectId = null;
     this.createCollectionRequested.set(false);
   }
@@ -100,14 +111,13 @@ export class DragSessionService {
   async confirmCreateCollection(name: string): Promise<void> {
     const projectId = this.pendingProjectId;
     const requestIds = this.pendingRequestIds;
+    const groupIds = this.pendingGroupIds;
     this.cancelCreateCollection();
     if (!projectId || requestIds.length === 0) return;
 
     try {
       const collection = await this.collectionApi.create({ project_id: projectId, name });
-      for (const id of requestIds) {
-        await this.requestApi.move(id, collection.id, projectId);
-      }
+      await this.groupApi.moveToCollection(collection.id, groupIds, requestIds);
       this.toast.show(
         requestIds.length === 1
           ? `Moved to "${collection.name}"`
@@ -120,24 +130,24 @@ export class DragSessionService {
 
   /** Applies the drop to every dragged request: a selection moves, joins or attaches together. */
   private async applyDrop(session: DragSession, target: DropTarget): Promise<void> {
-    const ids = session.requestIds.length > 0 ? session.requestIds : [session.request.id];
-    const what = ids.length === 1 ? `"${session.request.name}"` : `${ids.length} requests`;
+    const ids = session.requestIds;
+    const what = session.label;
 
     if (target.kind === 'collection') {
-      const project = this.state.selectedProject();
-      if (!project) return;
-      const moving = ids.filter(
-        (id) => (this.requestApi.get(id)?.collection_id ?? session.request.collection_id) !== target.id,
+      // One undoable command for the whole drop: the list updates once.
+      const groups = (session.groupIds ?? []).filter(
+        (id) => this.groupApi.groups().find((g) => g.id === id)?.collection_id !== target.id,
       );
-      if (moving.length === 0) {
+      const requests = ids.filter((id) => this.requestApi.get(id)?.collection_id !== target.id);
+      if (groups.length === 0 && requests.length === 0) {
         this.toast.show(`Already in "${target.name}"`);
         return;
       }
       try {
-        for (const id of moving) await this.requestApi.move(id, target.id, project.id);
+        await this.groupApi.moveToCollection(target.id, groups, requests);
         this.toast.show(`Moved ${what} to "${target.name}"`);
       } catch (err) {
-        console.error('moving requests to a collection failed', err);
+        console.error('moving to a collection failed', err);
       }
       return;
     }

@@ -506,3 +506,109 @@ func TestDeletingACollectionRemovesItsGroups(t *testing.T) {
 		t.Error("the deleted collection's group is still there")
 	}
 }
+
+func (f *fixture) collectionOf(requestID int64) int64 {
+	f.t.Helper()
+	var c int64
+	if err := f.db.QueryRow(`SELECT collection_id FROM http_requests WHERE id = ?`, requestID).Scan(&c); err != nil {
+		f.t.Fatal(err)
+	}
+	return c
+}
+
+func TestMoveToCollectionMovesAGroupWholeAndUndoBringsItBack(t *testing.T) {
+	f := newFixture(t)
+	ids := f.requests(f.collectionID, "a", "b", "c")
+	g := f.group("Auth", ids[1], ids[2])
+	target := f.otherCollection()
+	existing := f.requests(target, "x")
+
+	f.run("group.move_to_collection", map[string]any{"collection_id": target, "group_ids": []int64{g.ID}}, nil)
+
+	if got := f.storedGroup(g.ID); got.CollectionID != target || got.SortOrder <= f.orderOf(existing[0]) {
+		t.Errorf("moved group is %+v, want it in collection %d after its requests", got, target)
+	}
+	for _, id := range ids[1:] {
+		if f.collectionOf(id) != target || f.groupOf(id) != g.ID {
+			t.Errorf("request %d did not move with its group", id)
+		}
+	}
+	if f.collectionOf(ids[0]) != f.collectionID {
+		t.Error("a request outside the group moved")
+	}
+
+	f.undo()
+	if got := f.storedGroup(g.ID); got.CollectionID != f.collectionID || got.SortOrder != g.SortOrder {
+		t.Errorf("after undo the group is %+v, want it back in place", got)
+	}
+	for _, id := range ids[1:] {
+		if f.collectionOf(id) != f.collectionID || f.groupOf(id) != g.ID {
+			t.Errorf("after undo request %d is not back in its group", id)
+		}
+	}
+}
+
+func TestMoveToCollectionMovesSeveralRequestsInOneStepAndUndoRestoresThem(t *testing.T) {
+	f := newFixture(t)
+	ids := f.requests(f.collectionID, "a", "b", "c", "d")
+	g := f.group("Auth", ids[1], ids[2])
+	target := f.otherCollection()
+	before := map[int64]int{}
+	for _, id := range ids {
+		before[id] = f.orderOf(id)
+	}
+
+	var out struct {
+		RequestIDs      []int64 `json:"request_ids"`
+		RemovedGroupIDs []int64 `json:"removed_group_ids"`
+	}
+	// b and c leave Auth, which is then empty; d stays behind.
+	f.run("group.move_to_collection", map[string]any{"collection_id": target, "request_ids": []int64{ids[0], ids[1], ids[2]}}, &out)
+
+	for i, id := range ids[:3] {
+		if f.collectionOf(id) != target || f.groupOf(id) != 0 {
+			t.Errorf("request %d was not moved out loose", id)
+		}
+		if i > 0 && f.orderOf(id) <= f.orderOf(ids[i-1]) {
+			t.Errorf("moved requests lost their order")
+		}
+	}
+	if f.collectionOf(ids[3]) != f.collectionID {
+		t.Error("a request not picked moved")
+	}
+	if f.groupExists(g.ID) || len(out.RemovedGroupIDs) != 1 {
+		t.Errorf("the emptied group was kept (removed %v)", out.RemovedGroupIDs)
+	}
+	if len(out.RequestIDs) != 3 {
+		t.Errorf("reported %v as moved, want the three", out.RequestIDs)
+	}
+
+	f.undo()
+	if !f.groupExists(g.ID) {
+		t.Fatal("undo did not bring the emptied group back")
+	}
+	for _, id := range ids {
+		if f.collectionOf(id) != f.collectionID || f.orderOf(id) != before[id] {
+			t.Errorf("after undo request %d is not back in place", id)
+		}
+	}
+	if f.groupOf(ids[1]) != g.ID || f.groupOf(ids[2]) != g.ID {
+		t.Error("after undo b and c are not back in their group")
+	}
+}
+
+func TestMoveToCollectionLeavesRowsAlreadyThere(t *testing.T) {
+	f := newFixture(t)
+	ids := f.requests(f.collectionID, "a")
+	g := f.group("Auth", ids[0])
+
+	var out struct {
+		RequestIDs []int64 `json:"request_ids"`
+		GroupIDs   []int64 `json:"group_ids"`
+	}
+	f.run("group.move_to_collection", map[string]any{"collection_id": f.collectionID, "group_ids": []int64{g.ID}, "request_ids": ids}, &out)
+
+	if len(out.RequestIDs) != 0 || len(out.GroupIDs) != 0 {
+		t.Errorf("a move into the same collection changed %v / %v", out.RequestIDs, out.GroupIDs)
+	}
+}

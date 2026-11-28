@@ -73,6 +73,15 @@ export class GroupApiService {
     });
   }
 
+  /** Moves groups (whole) and loose requests to another collection in one undoable step. */
+  async moveToCollection(collectionId: number, groupIds: number[], requestIds: number[]): Promise<void> {
+    await this.commands.execute('group.move_to_collection', {
+      collection_id: collectionId,
+      group_ids: groupIds,
+      request_ids: requestIds,
+    });
+  }
+
   async delete(groupId: number): Promise<void> {
     await this.commands.execute('group.delete', { id: groupId });
   }

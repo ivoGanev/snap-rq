@@ -53,7 +53,9 @@ async function openRow(page: Page, url: string): Promise<void> {
 const urlEditor = (page: Page) => page.locator('.header-url-editor .cm-content');
 
 async function replaceText(page: Page, editor: string, text: string): Promise<void> {
-  await page.locator(editor).click();
+  // Focused directly: a long URL scrolls sideways in the URL box, and a click
+  // at the editor's middle can then land on a field next to it.
+  await page.locator(editor).focus();
   await page.keyboard.press('Control+A');
   await page.keyboard.type(text);
 }

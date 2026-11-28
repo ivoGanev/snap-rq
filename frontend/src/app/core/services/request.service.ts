@@ -196,12 +196,6 @@ export class RequestApiService {
   }
 
   /** Moves a request to a different collection, appended to its order. */
-  async move(requestId: number, collectionId: number, projectId: number): Promise<void> {
-    const full = await this.getFull(requestId);
-    const updated = await this.update({ ...full, collection_id: collectionId, project_id: projectId });
-    this.patch(requestId, { user_sort_order: updated.user_sort_order });
-  }
-
   async bulkUpdateBody(ids: number[], body: string, bodyType: string): Promise<void> {
     await this.commands.execute('request.bulk_set', { ids, field: 'body', value: body });
     await this.commands.execute('request.bulk_set', { ids, field: 'body_type', value: bodyType });

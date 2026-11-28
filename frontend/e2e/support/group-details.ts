@@ -20,6 +20,28 @@ async function pickGroup(page: Page, name: string): Promise<void> {
 
 const undo = (page: Page) => page.evaluate(() => window.snaprq.commands.undo());
 
+/** Drags from a point onto a sidebar collection, releasing once the sidebar shows it as the target. */
+async function dropOnCollection(page: Page, from: { x: number; y: number }, collection: string): Promise<void> {
+  const target = page.locator(`.group-list-item[data-item-kind="collection"][data-item-name="${collection}"]`);
+  // Earlier tests leave many collections, so it can sit below the sidebar's fold.
+  await target.scrollIntoViewIfNeeded();
+  const box = (await target.boundingBox())!;
+  await press(page, from, { x: box.x + box.width / 2, y: box.y + box.height / 2 });
+  await page.mouse.move(box.x + box.width / 2 + 2, box.y + box.height / 2);
+  await expect(target).toHaveClass(/is-drop-target/);
+  await page.mouse.up();
+}
+
+async function otherCollection(page: Page): Promise<string> {
+  const other = `other ${unique()}`;
+  await page.evaluate(async (other) => {
+    const { commands } = window.snaprq;
+    const [project] = await commands.execute<{ id: number }[]>('project.list', {});
+    await commands.execute('collection.create', { project_id: project.id, name: other });
+  }, other);
+  return other;
+}
+
 async function openSmartView(page: Page, name: string): Promise<void> {
   await page.locator('.sidebar-toolbar').getByRole('button', { name: 'Smart views', exact: true }).click();
   await page.locator('.smart-view-item', { hasText: name }).click();
@@ -67,6 +89,18 @@ export function groupDetailsTests(): void {
     expect(await layout(page)).toEqual(START);
   });
 
+  test('a drag starts on a sideways move too, as when heading straight for the sidebar', async ({ page }) => {
+    await openApp(page);
+    const name = await seedCollection(page);
+    await reopen(page, name);
+
+    const from = await middle(row(page, 'golf'));
+    await press(page, from, { x: from.x - 200, y: from.y });
+    await expect(page.locator('.reorder-ghost')).toBeVisible();
+    await page.keyboard.press('Escape');
+    await page.mouse.up();
+  });
+
   test('the drag ghost shows the method for one request and only a count for several', async ({ page }) => {
     await openApp(page);
     const name = await seedCollection(page);
@@ -100,15 +134,77 @@ export function groupDetailsTests(): void {
     await reopen(page, name);
 
     await selectRows(page, 'echo', 'foxtrot');
-    const target = page.locator(`.group-list-item[data-item-kind="collection"][data-item-name="${other}"]`);
-    // Earlier tests leave many collections, so it can sit below the sidebar's fold.
-    await target.scrollIntoViewIfNeeded();
-    const box = (await target.boundingBox())!;
-    await press(page, await middle(row(page, 'echo')), { x: box.x + box.width / 2, y: box.y + box.height / 2 });
-    await page.mouse.up();
+    await dropOnCollection(page, await middle(row(page, 'echo')), other);
 
     await expect.poll(() => layout(page)).not.toContain('# Users');
     expect(await layout(page)).not.toContain('  echo');
+  });
+
+  test('a group dragged onto another collection in the sidebar moves whole, and undo brings it back', async ({ page }) => {
+    await openApp(page);
+    const name = await seedCollection(page);
+    const other = await otherCollection(page);
+    await reopen(page, name);
+
+    const target = page.locator(`.group-list-item[data-item-kind="collection"][data-item-name="${other}"]`);
+    await dropOnCollection(page, await middle(heading(page, 'Users')), other);
+
+    const without = START.filter((r) => !['# Users', '  echo', '  foxtrot'].includes(r));
+    await expect.poll(() => layout(page)).toEqual(without);
+    await target.dispatchEvent('click');
+    await expect.poll(() => layout(page)).toEqual(['# Users', '  echo', '  foxtrot']);
+
+    await undo(page);
+    await expect.poll(() => layout(page)).toEqual([]);
+    await reopen(page, name);
+    expect(await layout(page)).toEqual(START);
+  });
+
+  test('several requests dropped on another collection leave together, and undo brings them back', async ({ page }) => {
+    await openApp(page);
+    const name = await seedCollection(page);
+    const other = await otherCollection(page);
+    await reopen(page, name);
+
+    // Every list state while they leave: none may have only some of them gone.
+    await page.evaluate(() => {
+      const seen = new Set<number>();
+      (window as unknown as { leaving: Set<number> }).leaving = seen;
+      const count = () =>
+        [...document.querySelectorAll('.spreadsheet-row .spreadsheet-cell--name')].filter((el) =>
+          ['delta', 'golf', 'hotel'].includes(el.textContent?.trim() ?? ''),
+        ).length;
+      new MutationObserver(() => seen.add(count())).observe(document.querySelector('.spreadsheet-viewport')!, {
+        childList: true,
+        subtree: true,
+      });
+    });
+
+    await selectRows(page, 'delta', 'golf', 'hotel');
+    await dropOnCollection(page, await middle(row(page, 'golf')), other);
+
+    const without = START.filter((r) => !['delta', 'golf', 'hotel'].includes(r));
+    await expect.poll(() => layout(page)).toEqual(without);
+    const seen = await page.evaluate(() => [...(window as unknown as { leaving: Set<number> }).leaving]);
+    expect(seen.every((n) => n === 0 || n === 3)).toBe(true);
+
+    await undo(page);
+    await expect.poll(() => layout(page)).toEqual(START);
+  });
+
+  test('Move to collection moves the selection in one undoable step', async ({ page }) => {
+    await openApp(page);
+    const name = await seedCollection(page);
+    const other = await otherCollection(page);
+    await reopen(page, name);
+
+    await selectRows(page, 'golf', 'hotel');
+    await page.locator('.selection-tools .selection-tool[title^="Move to collection"]').click();
+    await page.locator('.move-collection-modal .collection-row', { hasText: other }).click();
+    await expect.poll(() => layout(page)).toEqual(START.filter((r) => r !== 'golf' && r !== 'hotel'));
+
+    await undo(page);
+    await expect.poll(() => layout(page)).toEqual(START);
   });
 
   test('a column sort orders the requests inside each group and turns off drops in the list', async ({ page }) => {

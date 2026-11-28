@@ -68,6 +68,7 @@ var All = []commands.Factory{
 	groups.NewSetRequests,
 	groups.NewDelete,
 	groups.NewArrange,
+	groups.NewMoveToCollection,
 
 	// projects and profiles
 	projects.NewList,

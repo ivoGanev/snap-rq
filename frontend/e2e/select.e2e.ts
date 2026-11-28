@@ -27,17 +27,20 @@ test('a dropdown opens its own list and picks with the mouse or the keyboard', a
   await select.press('ArrowDown');
   await expect(select).toHaveAttribute('aria-expanded', 'true');
   await expect(list.getByRole('option', { name: 'Staging' })).toHaveClass(/is-active/);
+  // Environments list newest first, to the second, so what follows Staging varies.
+  const names = (await list.getByRole('option').allInnerTexts()).map((n) => n.trim());
+  const next = names[names.indexOf('Staging') + 1];
   await select.press('ArrowDown');
-  await expect(list.getByRole('option', { name: 'Production' })).toHaveClass(/is-active/);
+  await expect(list.getByRole('option', { name: next, exact: true })).toHaveClass(/is-active/);
   await select.press('Enter');
   await expect(list).toBeHidden();
-  await expect(select).toHaveText('Production');
+  await expect(select).toHaveText(next);
 
   await select.press('Enter');
   await select.press('ArrowUp');
   await select.press('Escape');
   await expect(list).toBeHidden();
-  await expect(select).toHaveText('Production');
+  await expect(select).toHaveText(next);
 
   await select.click();
   await expect(list).toBeVisible();

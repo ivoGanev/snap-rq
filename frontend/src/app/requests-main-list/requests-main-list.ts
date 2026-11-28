@@ -239,6 +239,7 @@ export class RequestsMainList {
 
   private readonly reorderPending = signal<{
     requestId: number;
+    startX: number;
     startY: number;
     externalOnly: boolean;
     request: HttpRequestSummary;
@@ -1273,6 +1274,7 @@ export class RequestsMainList {
     const ids = many ? [...selected] : [req.id];
     this.reorderPending.set({
       requestId: req.id,
+      startX: event.clientX,
       startY: event.clientY,
       externalOnly: !this.canReorderRows(),
       request,
@@ -1383,9 +1385,13 @@ export class RequestsMainList {
   private handleReorderMouseMove(event: MouseEvent): void {
     const pending = this.reorderPending();
     if (pending) {
-      if (Math.abs(event.clientY - pending.startY) <= DRAG_THRESHOLD_PX) return;
+      if (movedLessThanThreshold(event, pending)) return;
       this.reorderPending.set(null);
-      this.dragSession.start({ requestIds: pending.ids, request: pending.request });
+      this.dragSession.start({
+        requestIds: pending.ids,
+        request: pending.request,
+        label: pending.ids.length === 1 ? `"${pending.request.name}"` : `${pending.ids.length} requests`,
+      });
       if (!this.selectedRowIds().has(pending.requestId)) {
         this.selectCell(pending.request, 'name', false);
         this.lastClickedRowId.set(pending.requestId);
@@ -1819,7 +1825,7 @@ export class RequestsMainList {
 
   // ---------- Group drag ----------
 
-  private groupDragPending: { groupId: number; label: string; startY: number } | null = null;
+  private groupDragPending: { groupId: number; label: string; startX: number; startY: number } | null = null;
   readonly groupDrag = signal<{ groupId: number; label: string } | null>(null);
   private groupTarget: DropTarget | null = null;
   private groupDragFrame: number | null = null;
@@ -1833,7 +1839,7 @@ export class RequestsMainList {
     if (event.button !== 0 || entry.groupId === null) return;
     if (!this.canArrange()) return;
     event.preventDefault();
-    this.groupDragPending = { groupId: entry.groupId, label: entry.label, startY: event.clientY };
+    this.groupDragPending = { groupId: entry.groupId, label: entry.label, startX: event.clientX, startY: event.clientY };
   }
 
   private handleGroupDragMove(event: MouseEvent): void {
@@ -1841,8 +1847,13 @@ export class RequestsMainList {
     this.reorderLastY = event.clientY;
     const pending = this.groupDragPending;
     if (!pending || this.groupDrag()) return;
-    if (Math.abs(event.clientY - pending.startY) <= DRAG_THRESHOLD_PX) return;
+    if (movedLessThanThreshold(event, pending)) return;
     this.groupDrag.set({ groupId: pending.groupId, label: pending.label });
+    // Lets the sidebar take the group: another collection moves it whole.
+    const members = this.collectionLayout()
+      .filter((it) => it.kind === 'request' && it.groupId === pending.groupId)
+      .map((it) => it.id);
+    this.dragSession.start({ requestIds: members, groupIds: [pending.groupId], label: `"${pending.label}"` });
     document.body.classList.add('reorder-dragging');
     const loop = () => {
       this.groupDragFrame = null;
@@ -1859,6 +1870,14 @@ export class RequestsMainList {
     if (!ghost || !line || !this.viewport) return;
 
     const rect = this.viewport.elementRef.nativeElement.getBoundingClientRect();
+    ghost.style.left = `${this.reorderLastX}px`;
+    ghost.style.top = `${this.reorderLastY}px`;
+    ghost.style.visibility = 'visible';
+    if (this.dragSession.hovered() !== null || this.dragSession.overEmptyCollections()) {
+      this.groupTarget = null;
+      line.style.visibility = 'hidden';
+      return;
+    }
     this.autoScrollReorder(rect);
     const offset = this.viewport.measureScrollOffset('top');
     const rows = this.displayRows();
@@ -1873,9 +1892,6 @@ export class RequestsMainList {
       this.groupTarget = target;
       this.placeDropLine(line, rect, target.lineRow ?? 0, offset, false);
     }
-    ghost.style.left = `${this.reorderLastX}px`;
-    ghost.style.top = `${this.reorderLastY}px`;
-    ghost.style.visibility = 'visible';
   }
 
   private endGroupDrag(): { groupId: number; label: string } | null {
@@ -1885,6 +1901,7 @@ export class RequestsMainList {
     this.groupDrag.set(null);
     if (this.groupDragFrame !== null) cancelAnimationFrame(this.groupDragFrame);
     this.groupDragFrame = null;
+    this.dragSession.end();
     document.body.classList.remove('reorder-dragging');
     this.suppressHeadingClick = true;
     return drag;
@@ -1895,6 +1912,11 @@ export class RequestsMainList {
   }
 
   private finishGroupDrag(): void {
+    if (this.groupDrag() && this.dragSession.tryDrop()) {
+      this.groupTarget = null;
+      this.endGroupDrag();
+      return;
+    }
     const drag = this.endGroupDrag();
     const target = this.groupTarget;
     this.groupTarget = null;
@@ -2178,9 +2200,8 @@ export class RequestsMainList {
 
     this.state.loading.set(true);
     try {
-      for (const req of requests) {
-        await this.requestApi.move(req.id, collection.id, collection.project_id);
-      }
+      // One undoable command for the selection: the list updates once.
+      await this.groupApi.moveToCollection(collection.id, [], requests.map((r) => r.id));
 
       this.clearSelection();
       this.closeMoveCollectionModal();
@@ -2410,6 +2431,11 @@ export class RequestsMainList {
     this.favouriteApi.requests.update(patch);
     this.scriptRequests.update(patch);
   }
+}
+
+// Any direction counts: a drag straight across to the sidebar barely moves vertically.
+function movedLessThanThreshold(event: MouseEvent, start: { startX: number; startY: number }): boolean {
+  return Math.hypot(event.clientX - start.startX, event.clientY - start.startY) <= DRAG_THRESHOLD_PX;
 }
 
 const FOLDED_KEY = 'snaprq.folded';
