@@ -452,4 +452,46 @@ export function groupDetailsTests(): void {
       await page.evaluate((id) => window.snaprq.commands.execute('collection.delete', { id }), collectionId);
     }
   });
+
+  test('the method column can’t be dragged narrow enough to cut a method badge, inside groups too', async ({ page }) => {
+    await openApp(page);
+    const name = `methods ${unique()}`;
+    await page.evaluate(async (name) => {
+      const { commands } = window.snaprq;
+      const [project] = await commands.execute<{ id: number }[]>('project.list', {});
+      const collection = await commands.execute<{ id: number }>('collection.create', { project_id: project.id, name });
+      const created = await commands.execute<{ id: number }[]>('request.create_many', {
+        requests: ['OPTIONS', 'DELETE', 'PATCH', 'OPTIONS', 'DELETE'].map((method, i) => ({
+          collection_id: collection.id,
+          name: `${method.toLowerCase()} ${i}`,
+          url: 'https://example.com',
+          method,
+        })),
+      });
+      await commands.execute('group.create', { collection_id: collection.id, name: 'Nested', request_ids: created.slice(3).map((r) => r.id) });
+    }, name);
+    await page.reload();
+    await page.waitForFunction(() => window.snaprq?.workspace.view() != null);
+    await page.locator(`.group-list-item[data-item-kind="collection"][data-item-name="${name}"]`).dispatchEvent('click');
+    await expect(page.locator('.spreadsheet-row.is-nested').first()).toBeVisible();
+
+    const divider = (await page.locator('.column-separator').first().boundingBox())!;
+    await page.mouse.move(divider.x + divider.width / 2, divider.y + divider.height / 2);
+    await page.mouse.down();
+    await page.mouse.move(divider.x - 400, divider.y + divider.height / 2, { steps: 8 });
+    await page.mouse.up();
+
+    const cut = await page.evaluate(() =>
+      [...document.querySelectorAll('.spreadsheet-row .spreadsheet-cell--method .request-method')]
+        .filter(
+          (badge) =>
+            // Squeezed (its text wider than the badge) or pushed past its cell.
+            badge.scrollWidth > badge.clientWidth + 0.5 ||
+            badge.getBoundingClientRect().right > badge.parentElement!.getBoundingClientRect().right + 0.5,
+        )
+        .map((badge) => badge.textContent?.trim()),
+    );
+    expect(cut).toEqual([]);
+  });
 }
+

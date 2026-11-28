@@ -481,8 +481,32 @@
   transform: rotate(-90deg);
 }
 
-.spreadsheet-row.is-nested .spreadsheet-cell--method {
+.spreadsheet-row.is-nested .spreadsheet-cell--method,
+.method-probe .spreadsheet-cell--method {
   padding-left: calc(var(--s-3) + 16px);
+}
+
+// A badge keeps its full width; the column's minimum leaves room for it.
+.spreadsheet-cell--method .request-method {
+  flex-shrink: 0;
+  white-space: nowrap;
+}
+
+// Off-screen badges the method column's minimum width is measured from.
+.method-probe {
+  position: absolute;
+  top: 0;
+  left: 0;
+  display: block;
+  height: auto;
+  visibility: hidden;
+  pointer-events: none;
+}
+
+.method-probe .spreadsheet-cell--method {
+  display: inline-flex;
+  flex-direction: column;
+  align-items: flex-start;
 }
 
 // Tree guides: a line drops from a group's arrow and branches to each of its

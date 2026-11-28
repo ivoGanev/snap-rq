@@ -345,6 +345,14 @@
       </div>
     }
 
+    <div class="method-probe" aria-hidden="true">
+      <div class="spreadsheet-cell spreadsheet-cell--method">
+        @for (method of methodOptions; track method.value) {
+          <span #methodProbe class="request-method" [attr.data-method]="method.value">{{ method.value }}</span>
+        }
+      </div>
+    </div>
+
     <div class="spreadsheet-overlay" aria-hidden="true">
       <div
         class="column-separator"

@@ -1,7 +1,8 @@
-import { ChangeDetectionStrategy, Component, DestroyRef, ElementRef, Injector, OnDestroy, TemplateRef, ViewChild, afterNextRender, afterRenderEffect, computed, effect, inject, linkedSignal, signal, untracked, viewChild } from '@angular/core';
+import { ChangeDetectionStrategy, Component, DestroyRef, ElementRef, Injector, OnDestroy, TemplateRef, ViewChild, afterNextRender, afterRenderEffect, computed, effect, inject, linkedSignal, signal, untracked, viewChild, viewChildren } from '@angular/core';
 import { CdkFixedSizeVirtualScroll, CdkVirtualForOf, CdkVirtualScrollViewport } from '@angular/cdk/scrolling';
 import { Clipboard } from '@wailsio/runtime';
 import { WorkspaceStateService } from '../core/services/workspace-state.service';
+import { ThemeService } from '../core/services/theme.service';
 import { ChangeBus } from '../core/services/change-bus.service';
 import { RequestApiService, type HttpRequest, type HttpRequestSummary } from '../core/services/request.service';
 import { HTTP_METHODS } from '../core/models/http';
@@ -124,6 +125,7 @@ export class RequestsMainList {
   private readonly contextMenu = inject(ContextMenuService);
   private readonly dragSession = inject(DragSessionService);
   private readonly groupApi = inject(GroupApiService);
+  private readonly theme = inject(ThemeService);
 
   @ViewChild(CdkVirtualScrollViewport, { static: false })
   private readonly viewport!: CdkVirtualScrollViewport;
@@ -278,7 +280,25 @@ export class RequestsMainList {
   } | null>(null);
   readonly isResizingColumn = computed(() => this.columnResizeState() !== null);
   protected readonly resizingColumn = computed(() => this.columnResizeState()?.column ?? null);
-  readonly methodColumnWidthCss = computed(() => `${this.methodColumnWidth()}px`);
+  readonly methodColumnWidthCss = computed(() => `${this.effectiveMethodWidth()}px`);
+
+  /** The narrowest the method column can be without cutting a badge, measured in the live theme. */
+  readonly methodColumnMin = signal(METHOD_COLUMN_MIN_WIDTH);
+  private readonly effectiveMethodWidth = computed(() => Math.max(this.methodColumnWidth(), this.methodColumnMin()));
+  private readonly methodProbes = viewChildren<ElementRef<HTMLElement>>('methodProbe');
+
+  // The widest badge in a grouped row (the deepest indent), plus the cell's
+  // padding. Fonts differ per theme and load late, so it is measured again then.
+  private readonly measureMethodMin = afterRenderEffect(() => {
+    this.theme.currentTheme();
+    this.resizeTick();
+    const probes = this.methodProbes().map((p) => p.nativeElement);
+    if (probes.length === 0) return;
+    const cell = getComputedStyle(probes[0].parentElement!);
+    const widest = Math.max(...probes.map((p) => p.getBoundingClientRect().width));
+    const min = Math.ceil(widest + parseFloat(cell.paddingLeft) + parseFloat(cell.paddingRight));
+    if (min > 0 && min !== untracked(this.methodColumnMin)) this.methodColumnMin.set(min);
+  });
   readonly nameColumnWidthCss = computed(() => `${this.nameColumnWidth()}px`);
 
   readonly methodSeparatorLeft = signal(0);
@@ -735,9 +755,13 @@ export class RequestsMainList {
       }
     };
     document.addEventListener('visibilitychange', reloadUsage);
+    // A theme's font arriving changes the badge widths the method column's minimum comes from.
+    const remeasure = () => this.resizeTick.update((tick) => tick + 1);
+    document.fonts?.addEventListener('loadingdone', remeasure);
     inject(DestroyRef).onDestroy(() => {
       clearInterval(clock);
       document.removeEventListener('visibilitychange', reloadUsage);
+      document.fonts?.removeEventListener('loadingdone', remeasure);
     });
     effect(() => {
       const projectId = this.state.selectedProject()?.id;
@@ -1285,8 +1309,7 @@ export class RequestsMainList {
     const resizeState = this.columnResizeState();
     if (resizeState) {
       const delta = event.clientX - resizeState.startX;
-      const minWidth =
-        resizeState.column === 'method' ? METHOD_COLUMN_MIN_WIDTH : NAME_COLUMN_MIN_WIDTH;
+      const minWidth = resizeState.column === 'method' ? this.methodColumnMin() : NAME_COLUMN_MIN_WIDTH;
       const nextWidth = Math.max(minWidth, resizeState.startWidth + delta);
       if (resizeState.column === 'method') {
         this.methodColumnWidth.set(nextWidth);
@@ -2258,7 +2281,7 @@ export class RequestsMainList {
     this.columnResizeState.set({
       column,
       startX: event.clientX,
-      startWidth: column === 'method' ? this.methodColumnWidth() : this.nameColumnWidth(),
+      startWidth: column === 'method' ? this.effectiveMethodWidth() : this.nameColumnWidth(),
     });
   }
 
