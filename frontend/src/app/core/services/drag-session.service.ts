@@ -118,37 +118,41 @@ export class DragSessionService {
     }
   }
 
+  /** Applies the drop to every dragged request: a selection moves, joins or attaches together. */
   private async applyDrop(session: DragSession, target: DropTarget): Promise<void> {
-    const name = session.request.name;
-    const requestId = session.request.id;
+    const ids = session.requestIds.length > 0 ? session.requestIds : [session.request.id];
+    const what = ids.length === 1 ? `"${session.request.name}"` : `${ids.length} requests`;
 
     if (target.kind === 'collection') {
       const project = this.state.selectedProject();
       if (!project) return;
-      if (session.request.collection_id === target.id) {
+      const moving = ids.filter(
+        (id) => (this.requestApi.get(id)?.collection_id ?? session.request.collection_id) !== target.id,
+      );
+      if (moving.length === 0) {
         this.toast.show(`Already in "${target.name}"`);
         return;
       }
       try {
-        await this.requestApi.move(requestId, target.id, project.id);
-        this.toast.show(`Moved "${name}" to "${target.name}"`);
+        for (const id of moving) await this.requestApi.move(id, target.id, project.id);
+        this.toast.show(`Moved ${what} to "${target.name}"`);
       } catch (err) {
-        console.error('moving request to collection failed', err);
+        console.error('moving requests to a collection failed', err);
       }
       return;
     }
 
     if (target.kind === 'favourite') {
       try {
-        const alreadyMember = await this.favouriteApi.isMember(target.id, requestId);
-        if (alreadyMember) {
-          this.toast.show(`Already in "${target.name}"`);
-          return;
+        let added = 0;
+        for (const id of ids) {
+          if (await this.favouriteApi.isMember(target.id, id)) continue;
+          await this.favouriteApi.addRequest(target.id, id);
+          added++;
         }
-        await this.favouriteApi.addRequest(target.id, requestId);
-        this.toast.show(`Added "${name}" to "${target.name}"`);
+        this.toast.show(added === 0 ? `Already in "${target.name}"` : `Added ${what} to "${target.name}"`);
       } catch (err) {
-        console.error('adding request to favourite failed', err);
+        console.error('adding requests to a favourite failed', err);
       }
       return;
     }
@@ -156,16 +160,18 @@ export class DragSessionService {
     if (target.kind === 'script') {
       const project = this.state.selectedProject();
       if (!project) return;
-      const existing = this.scriptApi.requestScripts()[requestId] ?? [];
-      if (existing.includes(target.name)) {
-        this.toast.show(`Already attached to "${target.name}"`);
-        return;
-      }
       try {
-        await this.scriptApi.attachScript(requestId, project.id, target.name);
-        this.toast.show(`Attached "${target.name}" to "${name}"`);
+        let attached = 0;
+        for (const id of ids) {
+          if ((this.scriptApi.requestScripts()[id] ?? []).includes(target.name)) continue;
+          await this.scriptApi.attachScript(id, project.id, target.name);
+          attached++;
+        }
+        this.toast.show(
+          attached === 0 ? `Already attached to "${target.name}"` : `Attached "${target.name}" to ${what}`,
+        );
       } catch (err) {
-        console.error('attaching script failed', err);
+        console.error('attaching a script failed', err);
       }
     }
   }
