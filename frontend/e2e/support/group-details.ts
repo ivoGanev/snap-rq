@@ -207,6 +207,39 @@ export function groupDetailsTests(): void {
     await expect.poll(() => layout(page)).toEqual(START);
   });
 
+  test('Duplicate copies the selection together, selects the copies, and one undo removes them', async ({ page }) => {
+    await openApp(page);
+    const name = await seedCollection(page);
+    await reopen(page, name);
+    const copies = ['delta (copy)', 'golf (copy)', 'hotel (copy)'];
+
+    // Every list state while the copies arrive: none may have only some of them.
+    await page.evaluate((copies) => {
+      const seen = new Set<number>();
+      (window as unknown as { arriving: Set<number> }).arriving = seen;
+      new MutationObserver(() =>
+        seen.add(
+          [...document.querySelectorAll('.spreadsheet-row .spreadsheet-cell--name')].filter((el) =>
+            copies.includes(el.textContent?.trim() ?? ''),
+          ).length,
+        ),
+      ).observe(document.querySelector('.spreadsheet-viewport')!, { childList: true, subtree: true, characterData: true });
+    }, copies);
+
+    await selectRows(page, 'delta', 'golf', 'hotel');
+    await page.locator('.selection-tools .selection-tool[title^="Duplicate"]').click();
+    await expect.poll(() => layout(page)).toEqual(expect.arrayContaining(copies));
+    const seen = await page.evaluate(() => [...(window as unknown as { arriving: Set<number> }).arriving]);
+    expect(seen.every((n) => n === 0 || n === 3)).toBe(true);
+    await expect
+      .poll(() => page.locator('.spreadsheet-row.is-selected .spreadsheet-cell--name').allInnerTexts())
+      .toEqual(expect.arrayContaining(copies));
+    expect(await page.locator('.spreadsheet-row.is-selected').count()).toBe(3);
+
+    await undo(page);
+    await expect.poll(() => layout(page)).toEqual(START);
+  });
+
   test('a column sort orders the requests inside each group and turns off drops in the list', async ({ page }) => {
     await openApp(page);
     const name = await seedCollection(page);

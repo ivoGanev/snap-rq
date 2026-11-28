@@ -145,10 +145,11 @@ export class RequestApiService {
     });
   }
 
-  async duplicate(id: number): Promise<HttpRequest> {
-    const duplicated = await this.commands.execute<HttpRequest>('request.duplicate', { id });
-    this.addOrReplace(duplicated);
-    return duplicated;
+  /** Copies several requests in one undoable step; the store gets them in one write. */
+  async duplicateMany(ids: number[]): Promise<HttpRequest[]> {
+    const copies = await this.commands.execute<HttpRequest[]>('request.duplicate_many', { ids });
+    this.upsertMany(copies ?? []);
+    return copies ?? [];
   }
 
   async getFull(id: number): Promise<HttpRequest> {

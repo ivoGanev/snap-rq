@@ -34,15 +34,21 @@ func (c Duplicate) Run(input json.RawMessage) (any, error) {
 		return nil, errors.New("request id is required")
 	}
 
-	original, err := queryRequest(c.tx, in.ID)
+	return duplicateRequest(c.tx, in.ID)
+}
+
+// duplicateRequest copies a request with its group, script and favourite
+// memberships, to the end of its collection, as "<name> (copy)".
+func duplicateRequest(tx *sql.Tx, id int64) (models.HttpRequest, error) {
+	original, err := queryRequest(tx, id)
 	if err != nil {
-		return nil, err
+		return models.HttpRequest{}, err
 	}
-	order, err := nextSortOrder(c.tx, original.CollectionID)
+	order, err := nextSortOrder(tx, original.CollectionID)
 	if err != nil {
-		return nil, err
+		return models.HttpRequest{}, err
 	}
-	result, err := c.tx.Exec(`
+	result, err := tx.Exec(`
 		INSERT INTO http_requests (collection_id, name, url, method, body, body_type, body_form,
 			request_headers, user_sort_order, user_color, group_id)
 		VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, (SELECT group_id FROM http_requests WHERE id = ?))`,
@@ -51,26 +57,26 @@ func (c Duplicate) Run(input json.RawMessage) (any, error) {
 		original.ID,
 	)
 	if err != nil {
-		return nil, err
+		return models.HttpRequest{}, err
 	}
 	newID, err := result.LastInsertId()
 	if err != nil {
-		return nil, err
+		return models.HttpRequest{}, err
 	}
 
 	// copy the script and favourite memberships as new rows
-	if _, err := c.tx.Exec(`
+	if _, err := tx.Exec(`
 		INSERT INTO request_scripts (request_id, script_id, user_color, run_order, enabled)
-		SELECT ?, script_id, user_color, run_order, enabled FROM request_scripts WHERE request_id = ?`, newID, in.ID); err != nil {
-		return nil, err
+		SELECT ?, script_id, user_color, run_order, enabled FROM request_scripts WHERE request_id = ?`, newID, id); err != nil {
+		return models.HttpRequest{}, err
 	}
-	if _, err := c.tx.Exec(`
+	if _, err := tx.Exec(`
 		INSERT INTO favourite_items (favourite_collection_id, http_request_id, user_color)
 		SELECT favourite_collection_id, ?, user_color FROM favourite_items WHERE http_request_id = ?`,
-		newID, in.ID); err != nil {
-		return nil, err
+		newID, id); err != nil {
+		return models.HttpRequest{}, err
 	}
-	return queryRequest(c.tx, newID)
+	return queryRequest(tx, newID)
 }
 
 // Undo deletes the copy; cascades remove its copied links.

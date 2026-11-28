@@ -39,6 +39,7 @@ var All = []commands.Factory{
 	requests.NewUpdate,
 	requests.NewDelete,
 	requests.NewDuplicate,
+	requests.NewDuplicateMany,
 	requests.NewReorder,
 	requests.NewBulkSet,
 	requests.NewEditMany,

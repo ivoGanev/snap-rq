@@ -2052,10 +2052,9 @@ export class RequestsMainList {
     this.state.loading.set(true);
 
     try {
-      const duplicated: { originalId: number; request: HttpRequestSummary }[] = [];
-      for (const original of requests) {
-        duplicated.push({ originalId: original.id, request: await this.requestApi.duplicate(original.id) });
-      }
+      // One undoable command for the selection: the copies arrive together.
+      const copies = await this.requestApi.duplicateMany(requests.map((r) => r.id));
+      const duplicated = copies.map((request, i) => ({ originalId: requests[i].id, request }));
 
       const favourite = this.state.selectedFavouriteCollection();
       if (favourite) {
@@ -2076,9 +2075,14 @@ export class RequestsMainList {
         this.favouriteApi.loadMembershipForRequests(duplicatedRequests),
       ]);
 
+      // The copies become the selection, ready for the next action.
       const lastDuplicated = duplicatedRequests[duplicatedRequests.length - 1] ?? null;
       if (lastDuplicated) {
         this.selectCell(lastDuplicated, 'name');
+        if (duplicatedRequests.length > 1) {
+          this.state.selectedIds.set(new Set(duplicatedRequests.map((r) => r.id)));
+          this.rememberSelection(lastDuplicated.id);
+        }
       }
     } catch (err) {
       console.error(err);
