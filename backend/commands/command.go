@@ -35,6 +35,20 @@ type UndoableCommand interface {
 	Undo(snapshot, result json.RawMessage) error
 }
 
+// Describer is an undoable command that says in words what a run did, for
+// the History panel and the undo toasts. It runs inside the run's
+// transaction, after Run; the snapshot holds what a delete removed.
+type Describer interface {
+	Describe(input, snapshot, result json.RawMessage) Description
+}
+
+// Description is one undo step in words. An empty Summary falls back to the
+// command's label.
+type Description struct {
+	Summary string // "Deleted 3 requests"
+	Place   string // where it happened: a collection name, "Bin", "Scripts"
+}
+
 // BackupGuarded is a command that can change a lot at once, or can't be
 // undone. Before it runs, the runner asks the backup guard (SetBackupGuard)
 // for a backup of the whole database.
@@ -152,8 +166,8 @@ func (s *CommandService) Redo() (UndoResult, error) { return s.runner.Redo() }
 // History returns the current undo-menu summary.
 func (s *CommandService) History() Status { return s.runner.Status() }
 
-// Stack lists every undo log row, oldest first, for the inspector panel.
-func (s *CommandService) Stack() []StepInfo { return s.runner.Steps() }
+// Stack lists the undo and redo steps for the History panel.
+func (s *CommandService) Stack() StepList { return s.runner.Steps() }
 
 // ListCommands returns the catalog, for callers that ask "what can this
 // app do?".

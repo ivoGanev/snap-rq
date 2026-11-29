@@ -27,7 +27,9 @@ func newTestRunner(t *testing.T) (*Runner, *sql.DB) {
 			snapshot TEXT NOT NULL,
 			result TEXT NOT NULL,
 			created_at INTEGER NOT NULL,
-			state TEXT NOT NULL DEFAULT 'undo' CHECK(state IN ('undo', 'redo'))
+			state TEXT NOT NULL DEFAULT 'undo' CHECK(state IN ('undo', 'redo')),
+			summary TEXT NOT NULL DEFAULT '',
+			place TEXT NOT NULL DEFAULT ''
 		);
 	`); err != nil {
 		t.Fatalf("creating undo_log: %v", err)

@@ -186,6 +186,10 @@ func OpenWith(dbPath string, beforeMigrate func(*sql.DB)) (*sql.DB, error) {
 		return nil, fmt.Errorf("migrating database: %w", err)
 	}
 
+	if err := addUndoDescriptionColumns(db); err != nil {
+		return nil, fmt.Errorf("migrating database: %w", err)
+	}
+
 	if err := ensureDefaultCollection(db); err != nil {
 		return nil, fmt.Errorf("ensuring default collection: %w", err)
 	}
@@ -522,6 +526,21 @@ func appearanceExists(db *sql.DB, collectionID int64) bool {
 		return false
 	}
 	return count > 0
+}
+
+// addUndoDescriptionColumns stores each undo step's sentence and where it
+// happened, written when the step is recorded: by undo time the rows it
+// names may be gone.
+func addUndoDescriptionColumns(db *sql.DB) error {
+	for _, column := range []string{"summary", "place"} {
+		if columnExists(db, "undo_log", column) {
+			continue
+		}
+		if _, err := db.Exec(fmt.Sprintf("ALTER TABLE undo_log ADD COLUMN %s TEXT NOT NULL DEFAULT ''", column)); err != nil {
+			return fmt.Errorf("adding %s column to undo_log: %w", column, err)
+		}
+	}
+	return nil
 }
 
 func addBinnedRequestsCollectionIdColumn(db *sql.DB) error {

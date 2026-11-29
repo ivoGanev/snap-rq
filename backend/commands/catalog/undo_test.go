@@ -357,3 +357,35 @@ func TestRedoKeepsTheRestOfTheRedoList(t *testing.T) {
 		t.Errorf("name after undoing the redone delete = %q, want renamed", got)
 	}
 }
+
+func TestHistoryDescribesEachStepAndWhereItHappened(t *testing.T) {
+	f := newFx(t)
+	collection := f.text(`SELECT name FROM collections WHERE id = ?`, f.collectionID)
+	a, b := f.request("login"), f.request("logout")
+
+	f.run("request.bulk_set", map[string]any{"ids": []int64{a}, "field": "url", "value": "http://x"}, nil)
+	f.run("request.delete", map[string]any{"ids": []int64{a, b}}, nil)
+	f.run("environment.create", map[string]any{"project_id": f.projectID, "name": "staging"}, nil)
+	f.undo(1)
+
+	list := f.runner.Steps()
+	want := []commands.StepInfo{
+		{Command: "request.delete", Summary: "Deleted 2 requests", Place: collection},
+		{Command: "request.bulk_set", Summary: "Changed the URL of “login”", Place: collection},
+	}
+	if len(list.Undo) != len(want) {
+		t.Fatalf("undo steps = %+v", list.Undo)
+	}
+	for i, w := range want {
+		got := list.Undo[i]
+		if got.Command != w.Command || got.Summary != w.Summary || got.Place != w.Place || got.At == 0 {
+			t.Errorf("undo[%d] = %+v, want %+v", i, got, w)
+		}
+	}
+	if len(list.Redo) != 1 || list.Redo[0].Summary != "Created environment “staging”" || list.Redo[0].Place != "Environments" {
+		t.Errorf("redo = %+v", list.Redo)
+	}
+	if got := f.runner.Status().NextUndoLabel; got != "Deleted 2 requests" {
+		t.Errorf("next undo label = %q", got)
+	}
+}
