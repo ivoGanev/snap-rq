@@ -1,6 +1,6 @@
 @use '../../styles/buttons' as btn;
 
-.undo-backdrop {
+.history-backdrop {
   position: fixed;
   inset: 0;
   background: var(--backdrop);
@@ -10,8 +10,8 @@
   z-index: 1500;
 }
 
-.undo-popup {
-  width: min(520px, 90vw);
+.history-popup {
+  width: min(480px, 90vw);
   max-height: 80vh;
   display: flex;
   flex-direction: column;
@@ -23,7 +23,7 @@
   box-shadow: 0 12px 40px var(--shadow);
 }
 
-.undo-header {
+.history-header {
   display: flex;
   align-items: center;
   justify-content: space-between;
@@ -31,13 +31,13 @@
   border-bottom: 1px solid var(--glass-border);
 }
 
-.undo-title {
+.history-title {
   margin: 0;
   font-size: 14px;
   font-weight: 600;
 }
 
-.undo-close {
+.history-close {
   display: inline-flex;
   align-items: center;
   justify-content: center;
@@ -50,144 +50,201 @@
   @include btn.btn-ghost;
 }
 
-.undo-close:hover {
+.history-close:hover {
   color: var(--text);
 }
 
 /* Explicit dimensions: WebKit does not auto-shrink unsized inline SVGs. */
-.undo-close svg {
+.history-close svg {
   width: 14px;
   height: 14px;
 }
 
-.undo-summary {
-  display: flex;
-  gap: 16px;
-  padding: 8px 16px;
-  border-bottom: 1px solid var(--glass-border);
-  color: var(--muted);
-}
-
-.undo-status {
-  padding: 8px 16px;
-  border-bottom: 1px solid var(--glass-border);
-  color: var(--muted);
-  font-style: italic;
-}
-
-.undo-body {
-  overflow-y: auto;
-  padding: 8px 16px;
+.history-body {
   flex: 1;
+  overflow-y: auto;
+  padding: 8px;
 }
 
-.undo-empty {
-  padding: 16px 0;
+.history-empty {
+  padding: 24px 16px;
   color: var(--muted);
+  text-align: center;
+  line-height: 1.5;
 }
 
-.undo-list {
+.history-list {
   list-style: none;
   margin: 0;
   padding: 0;
   display: flex;
   flex-direction: column;
-  gap: 8px;
-}
-
-.undo-entry {
-  border: 1px solid var(--glass-border);
-  border-radius: calc(var(--radius) * 0.7);
-  padding: 8px 10px;
-  display: grid;
-  grid-template-columns: 1fr auto;
-  gap: 2px 8px;
-}
-
-.undo-entry.is-redo {
-  opacity: 0.55;
-}
-
-.undo-entry-main {
-  display: flex;
-  flex-direction: column;
   gap: 2px;
 }
 
-.undo-entry-label {
-  font-weight: 600;
+.history-row {
+  width: 100%;
+  display: grid;
+  grid-template-columns: 16px 1fr auto;
+  align-items: center;
+  gap: 10px;
+  padding: 7px 10px;
+  border: none;
+  border-radius: calc(var(--radius) * 0.6);
+  background: transparent;
+  color: var(--text);
+  font: inherit;
+  text-align: left;
+  cursor: pointer;
 }
 
-.undo-entry-command {
+.history-row:hover:not(:disabled) {
+  background: var(--hover-bg);
+}
+
+.history-row:focus-visible {
+  outline: 2px solid var(--focus-ring);
+  outline-offset: -2px;
+}
+
+.history-row:disabled {
+  cursor: default;
+}
+
+.history-row.is-undone {
   color: var(--muted);
-  font-family: var(--font-mono);
-  font-size: 11px;
 }
 
-.undo-entry-meta {
-  display: flex;
-  gap: 8px;
-  align-items: baseline;
+.history-row.is-undone .history-summary {
+  text-decoration: line-through;
+  text-decoration-color: var(--glass-border);
+}
+
+.history-icon {
+  width: 16px;
+  height: 16px;
   color: var(--muted);
-  font-size: 11px;
 }
 
-.undo-entry-state {
-  text-transform: uppercase;
-  letter-spacing: 0.05em;
-}
-
-.undo-entry-tables {
-  grid-column: 1 / -1;
-  color: var(--muted);
-  font-family: var(--font-mono);
-  font-size: 11px;
+.history-summary {
+  min-width: 0;
   overflow: hidden;
   text-overflow: ellipsis;
   white-space: nowrap;
 }
 
-.undo-entry-rewind {
-  grid-column: 1 / -1;
-  justify-self: start;
-  border: 1px solid var(--glass-border);
-  background: transparent;
-  color: var(--text);
-  border-radius: calc(var(--radius) * 0.6);
-  padding: 2px 8px;
-  font-size: 11px;
-  cursor: pointer;
-  @include btn.btn-secondary;
-}
-
-.undo-entry-rewind:hover {
-  background: var(--hover-highlight);
-}
-
-.undo-footer {
+.history-meta {
   display: flex;
+  gap: 8px;
+  color: var(--muted);
+  font-size: 11px;
+  white-space: nowrap;
+}
+
+.history-place {
+  max-width: 120px;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.history-now {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  margin: 4px 10px;
+  color: var(--accent);
+  font-size: 11px;
+  font-weight: 600;
+  text-transform: uppercase;
+  letter-spacing: 0.05em;
+}
+
+.history-now::before,
+.history-now::after {
+  content: '';
+  flex: 1;
+  height: 1px;
+  background: currentColor;
+  opacity: 0.5;
+}
+
+.history-message,
+.history-confirm {
+  padding: 10px 16px;
+  border-top: 1px solid var(--glass-border);
+  color: var(--muted);
+}
+
+.history-confirm {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  color: var(--text);
+}
+
+.history-confirm-actions {
+  display: flex;
+  justify-content: flex-end;
+  gap: 8px;
+}
+
+.history-footer {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
   gap: 8px;
   padding: 12px 16px;
   border-top: 1px solid var(--glass-border);
 }
 
-.undo-button {
+.history-button {
   border: 1px solid var(--glass-border);
   background: var(--glass-strong);
   color: var(--text);
   border-radius: calc(var(--radius) * 0.6);
   padding: var(--btn-pad-sm);
+  font: inherit;
   font-size: 12px;
-  font-weight: 600;
   cursor: pointer;
   @include btn.btn-secondary;
 }
 
-.undo-button:disabled {
+.history-button:disabled {
   opacity: 0.4;
   cursor: default;
 }
 
-.undo-button--ghost {
-  background: transparent;
+.history-button--primary {
+  @include btn.btn-primary;
+}
+
+.history-action {
+  display: grid;
+  grid-template-columns: auto 1fr;
+  grid-template-rows: auto auto;
+  align-items: center;
+  gap: 2px 8px;
+  text-align: left;
+  min-width: 0;
+}
+
+.history-action-label {
+  font-weight: 600;
+}
+
+.history-action-what {
+  grid-column: 1 / -1;
+  grid-row: 2;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  color: var(--muted);
+  font-size: 11px;
+}
+
+.history-kbd {
+  justify-self: end;
+  color: var(--muted);
+  font-family: var(--font-mono);
+  font-size: 10px;
 }

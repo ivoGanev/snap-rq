@@ -1,68 +1,133 @@
-<div class="undo-backdrop" (click)="close()">
-  <div class="undo-popup" (click)="$event.stopPropagation()">
-    <div class="undo-header">
-      <h3 class="undo-title">Undo history (dev)</h3>
-      <button class="undo-close" type="button" (click)="close()" aria-label="Close undo panel">
-        <svg
-          viewBox="0 0 24 24"
-          fill="none"
-          stroke="currentColor"
-          stroke-width="2"
-          stroke-linecap="round"
-          aria-hidden="true"
-        >
+<ng-template #icon let-kind>
+  <svg class="history-icon" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true">
+    @switch (kind) {
+      @case ('add') {
+        <path d="M19 13h-6v6h-2v-6H5v-2h6V5h2v6h6v2z" />
+      }
+      @case ('remove') {
+        <path d="M6 19c0 1.1.9 2 2 2h8c1.1 0 2-.9 2-2V7H6v12zM19 4h-3.5l-1-1h-5l-1 1H5v2h14V4z" />
+      }
+      @case ('edit') {
+        <path
+          d="M3 17.25V21h3.75L17.81 9.94l-3.75-3.75L3 17.25zM20.71 7.04a1 1 0 0 0 0-1.41l-2.34-2.34a1 1 0 0 0-1.41 0l-1.83 1.83 3.75 3.75 1.83-1.83z"
+        />
+      }
+      @case ('move') {
+        <path d="M16 17.01V10h-2v7.01h-3L15 21l4-3.99h-3zM9 3 5 6.99h3V14h2V6.99h3L9 3z" />
+      }
+      @default {
+        <circle cx="12" cy="12" r="4" />
+      }
+    }
+  </svg>
+</ng-template>
+
+<div class="history-backdrop" (click)="close()">
+  <div class="history-popup" role="dialog" aria-label="History" (click)="$event.stopPropagation()">
+    <div class="history-header">
+      <h3 class="history-title">History</h3>
+      <button class="history-close" type="button" (click)="close()" aria-label="Close history">
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true">
           <line x1="6" y1="6" x2="18" y2="18" />
           <line x1="18" y1="6" x2="6" y2="18" />
         </svg>
       </button>
     </div>
 
-    <div class="undo-summary">
-      <span>undo: {{ commands.undoSteps() }}</span>
-      <span>redo: {{ commands.redoSteps() }}</span>
-      <span>next: {{ commands.nextUndoLabel() || '—' }}</span>
+    <div class="history-body">
+      @if (empty()) {
+        <div class="history-empty">
+          No changes yet. Things you do appear here, and you can step back through them.
+        </div>
+      } @else {
+        <ul class="history-list">
+          @for (row of redoRows(); track $index) {
+            <li>
+              <button
+                class="history-row is-undone"
+                type="button"
+                [disabled]="busy()"
+                [title]="hint('redo', row)"
+                (click)="pick('redo', row)"
+              >
+                <ng-container *ngTemplateOutlet="icon; context: { $implicit: row.kind }" />
+                <span class="history-summary">{{ row.step.summary }}</span>
+                <span class="history-meta">
+                  @if (row.step.place) {
+                    <span class="history-place">{{ row.step.place }}</span>
+                  }
+                  <span>undone</span>
+                </span>
+              </button>
+            </li>
+          }
+
+          <li class="history-now" aria-label="Now">
+            <span>Now</span>
+          </li>
+
+          @for (row of undoRows(); track $index) {
+            <li>
+              <button
+                class="history-row"
+                type="button"
+                [disabled]="busy()"
+                [title]="hint('undo', row)"
+                (click)="pick('undo', row)"
+              >
+                <ng-container *ngTemplateOutlet="icon; context: { $implicit: row.kind }" />
+                <span class="history-summary">{{ row.step.summary }}</span>
+                <span class="history-meta">
+                  @if (row.step.place) {
+                    <span class="history-place">{{ row.step.place }}</span>
+                  }
+                  <span>{{ when(row.step.at) }}</span>
+                </span>
+              </button>
+            </li>
+          }
+        </ul>
+      }
     </div>
 
-    @if (status()) {
-      <div class="undo-status">{{ status() }}</div>
+    @if (pending(); as p) {
+      <div class="history-confirm" role="alertdialog" aria-label="Confirm">
+        <span>
+          {{ p.direction === 'undo' ? 'Undo' : 'Redo' }} {{ p.count }} changes?
+          {{ p.direction === 'undo' ? 'The newest goes first.' : 'The oldest comes back first.' }}
+        </span>
+        <div class="history-confirm-actions">
+          <button class="history-button" type="button" (click)="cancel()">Cancel</button>
+          <button class="history-button history-button--primary" type="button" (click)="confirm()">
+            {{ p.direction === 'undo' ? 'Undo' : 'Redo' }} {{ p.count }} changes
+          </button>
+        </div>
+      </div>
+    } @else if (message()) {
+      <div class="history-message" role="status">{{ message() }}</div>
     }
 
-    <div class="undo-body">
-      @if (ordered().length === 0 && !loading()) {
-        <div class="undo-empty">Nothing to undo.</div>
-      }
-
-      <ul class="undo-list">
-        @for (step of ordered(); track step.seq) {
-          <li class="undo-entry" [class.is-redo]="step.state === 'redo'">
-            <div class="undo-entry-main">
-              <span class="undo-entry-label">{{ step.label }}</span>
-              <span class="undo-entry-command">{{ step.command }}</span>
-            </div>
-            <div class="undo-entry-meta">
-              <span class="undo-entry-seq">#{{ step.seq }}</span>
-              <span class="undo-entry-state">{{ step.state }}</span>
-              <span class="undo-entry-at">{{ step.at }}</span>
-            </div>
-            <div class="undo-entry-tables">{{ step.rows }}</div>
-            @if (step.state === 'undo') {
-              <button class="undo-entry-rewind" type="button" (click)="rewindTo(step)">
-                Rewind here
-              </button>
-            }
-          </li>
-        }
-      </ul>
-    </div>
-
-    <div class="undo-footer">
-      <button class="undo-button" type="button" [disabled]="commands.undoSteps() === 0" (click)="undoOnce()">
-        Undo
+    <div class="history-footer">
+      <button
+        class="history-button history-action"
+        type="button"
+        [disabled]="busy() || !nextUndo()"
+        (click)="undoOnce()"
+      >
+        <span class="history-action-label">Undo</span>
+        <span class="history-action-what">{{ nextUndo() || 'Nothing to undo' }}</span>
+        <kbd class="history-kbd">Ctrl+Z</kbd>
       </button>
-      <button class="undo-button" type="button" [disabled]="commands.redoSteps() === 0" (click)="redoOnce()">
-        Redo
+      <button
+        class="history-button history-action"
+        type="button"
+        [disabled]="busy() || !nextRedo()"
+        (click)="redoOnce()"
+      >
+        <span class="history-action-label">Redo</span>
+        <span class="history-action-what">{{ nextRedo() || 'Nothing to redo' }}</span>
+        <kbd class="history-kbd">Ctrl+Y</kbd>
       </button>
-      <button class="undo-button undo-button--ghost" type="button" (click)="refresh()">Refresh</button>
     </div>
   </div>
 </div>

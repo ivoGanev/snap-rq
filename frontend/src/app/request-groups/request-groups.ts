@@ -1,4 +1,4 @@
-import { Component, TemplateRef, ViewChild, computed, inject, isDevMode, signal } from '@angular/core';
+import { Component, TemplateRef, ViewChild, computed, inject, signal } from '@angular/core';
 import { FormsModule } from '@angular/forms';
 import { Dialogs } from '@wailsio/runtime';
 import { WorkspaceStateService } from '../core/services/workspace-state.service';
@@ -105,11 +105,8 @@ export class RequestGroups {
   private readonly memory = inject(SidebarMemoryService);
 
 
-  /** Development builds only: the toolbar shows an undo-history debug button. */
-  protected readonly devUndoVisible = isDevMode();
-
-  openUndoPanel(): void {
-    this.commandApi.openDevPanel();
+  openHistory(): void {
+    this.commandApi.openHistory();
   }
 
   /**
