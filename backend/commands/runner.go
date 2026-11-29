@@ -38,10 +38,6 @@ const (
 	// and completion.
 	EventUpdate = "command:update"
 	EventFinish = "command:finish"
-
-	// mergeWindow is how long quick repeats of the same command keep one
-	// undo step (typing a name is many runs of request.update on one row).
-	mergeWindow = 750 * time.Millisecond
 )
 
 type Runner struct {
@@ -306,7 +302,7 @@ func (r *Runner) runWrite(name string, info Info, factory Factory, input json.Ra
 		events = append(events, event{EventChanged, changedEvent(name, reporter.Changes(input, resultRaw))})
 	}
 	if r.undoable[name] {
-		if err := r.recordUndo(tx, name, info.Label, string(input), snapshot, string(resultRaw)); err != nil {
+		if err := r.recordUndo(tx, name, info.Label, string(input), snapshot, string(resultRaw), false); err != nil {
 			return nil, nil, err
 		}
 		r.lastAction, r.lastLabel = "run", info.Label
@@ -319,39 +315,22 @@ func (r *Runner) runWrite(name string, info Info, factory Factory, input json.Ra
 }
 
 // recordUndo stores how to reverse this run — inside the run's own
-// transaction, so a committed change can never lack its undo row. Quick
-// repeats of the same command keep one step: the older snapshot stays
-// (undo goes back to where the typing started), the newer input is kept
-// for redo.
-func (r *Runner) recordUndo(tx *sql.Tx, name, label, input, snapshot, result string) error {
-	var prevID int64
-	var prevCommand, prevInput string
-	var prevCreatedAt int64
-	err := tx.QueryRow(
-		`SELECT id, command, input, created_at FROM undo_log WHERE state = 'undo' ORDER BY id DESC LIMIT 1`,
-	).Scan(&prevID, &prevCommand, &prevInput, &prevCreatedAt)
-	// merge only quick repeats of the same command on the same rows (the
-	// id or ids field of the input identifies the rows)
-	if err == nil && !r.infos[name].Distinct && prevCommand == name && sameRows(prevInput, input) &&
-		time.Since(time.UnixMilli(prevCreatedAt)) < mergeWindow {
-		_, err = tx.Exec(
-			`UPDATE undo_log SET input = ?, result = ?, created_at = ? WHERE id = ?`,
-			input, result, time.Now().UnixMilli(), prevID,
-		)
-	} else {
-		_, err = tx.Exec(
-			`INSERT INTO undo_log (command, label, input, snapshot, result, created_at, state)
-			 VALUES (?, ?, ?, ?, ?, ?, 'undo')`,
-			name, label, input, snapshot, result, time.Now().UnixMilli(),
-		)
-	}
+// transaction, so a committed change can never lack its undo row.
+// A redo keeps the rest of the redo list; any other run ends it.
+func (r *Runner) recordUndo(tx *sql.Tx, name, label, input, snapshot, result string, isRedo bool) error {
+	_, err := tx.Exec(
+		`INSERT INTO undo_log (command, label, input, snapshot, result, created_at, state)
+		 VALUES (?, ?, ?, ?, ?, ?, 'undo')`,
+		name, label, input, snapshot, result, time.Now().UnixMilli(),
+	)
 	if err != nil {
 		return err
 	}
 
-	// a new undoable change makes redo impossible
-	if _, err := tx.Exec(`DELETE FROM undo_log WHERE state = 'redo'`); err != nil {
-		return err
+	if !isRedo {
+		if _, err := tx.Exec(`DELETE FROM undo_log WHERE state = 'redo'`); err != nil {
+			return err
+		}
 	}
 	// trim to the limit, oldest first
 	_, err = tx.Exec(
@@ -394,7 +373,17 @@ func (r *Runner) Undo() (UndoResult, error) {
 			skipped = append(skipped, fmt.Sprintf("Skipped %q: %v", row.Label, err))
 			continue
 		}
-		if _, err := tx.Exec(`UPDATE undo_log SET state = 'redo' WHERE id = ?`, row.ID); err != nil {
+		// Re-inserted rather than flipped: the new id puts the step on top of
+		// the redo list, so redo repeats the most recently undone step first.
+		if _, err := tx.Exec(
+			`INSERT INTO undo_log (command, label, input, snapshot, result, created_at, state)
+			 SELECT command, label, input, snapshot, result, created_at, 'redo' FROM undo_log WHERE id = ?`,
+			row.ID,
+		); err != nil {
+			tx.Rollback()
+			return UndoResult{Skipped: skipped}, err
+		}
+		if _, err := tx.Exec(`DELETE FROM undo_log WHERE id = ?`, row.ID); err != nil {
 			tx.Rollback()
 			return UndoResult{Skipped: skipped}, err
 		}
@@ -444,7 +433,7 @@ func (r *Runner) Redo() (UndoResult, error) {
 		return UndoResult{}, err
 	}
 	resultRaw, _ := json.Marshal(result)
-	if err := r.recordUndo(tx, row.Command, row.Label, row.Input, snapshot, string(resultRaw)); err != nil {
+	if err := r.recordUndo(tx, row.Command, row.Label, row.Input, snapshot, string(resultRaw), true); err != nil {
 		return UndoResult{}, err
 	}
 	if _, err := tx.Exec(`DELETE FROM undo_log WHERE id = ?`, row.ID); err != nil {
@@ -599,25 +588,6 @@ func (r *Runner) newestRow(state string) *undoRow {
 
 func (r *Runner) deleteRow(id int64) {
 	r.db.Exec(`DELETE FROM undo_log WHERE id = ?`, id)
-}
-
-// sameRows reports whether two inputs change the same thing: the id or ids
-// field must match, and so must the field a bulk edit names (a URL edit and
-// a name edit are two undo steps, else undoing one would leave the other);
-// everything else (like the new name) may differ.
-func sameRows(a, b string) bool {
-	var aMap, bMap map[string]any
-	if json.Unmarshal([]byte(a), &aMap) != nil || json.Unmarshal([]byte(b), &bMap) != nil {
-		return a == b
-	}
-	return fmt.Sprint(aMap["id"]) == fmt.Sprint(bMap["id"]) &&
-		fmt.Sprint(aMap["ids"]) == fmt.Sprint(bMap["ids"]) &&
-		fmt.Sprint(aMap["request_id"]) == fmt.Sprint(bMap["request_id"]) &&
-		fmt.Sprint(aMap["collection_id"]) == fmt.Sprint(bMap["collection_id"]) &&
-		fmt.Sprint(aMap["field"]) == fmt.Sprint(bMap["field"]) &&
-		fmt.Sprint(aMap["request_ids"]) == fmt.Sprint(bMap["request_ids"]) &&
-		fmt.Sprint(aMap["group_id"]) == fmt.Sprint(bMap["group_id"]) &&
-		fmt.Sprint(aMap["items"]) == fmt.Sprint(bMap["items"])
 }
 
 type undoRow struct {

@@ -10,8 +10,8 @@ import (
 )
 
 // delete_permanently.go — destroy binned requests forever. Not undoable.
-// Undo steps for the destroyed requests fail later and are skipped: the
-// data they would restore is gone for good.
+// Every request.delete step holding a destroyed request is dropped too, or
+// undoing it would bring the request back from its stored copy.
 
 type DeletePermanently struct{ tx *sql.Tx }
 
@@ -32,7 +32,7 @@ func (c DeletePermanently) Run(input json.RawMessage) (any, error) {
 		return nil, nil
 	}
 
-	originalIDs := make([]int64, 0, len(in.BinIDs))
+	originalIDs := make([]any, 0, len(in.BinIDs))
 	for _, binID := range in.BinIDs {
 		var originalID int64
 		if err := c.tx.QueryRow(
@@ -43,14 +43,12 @@ func (c DeletePermanently) Run(input json.RawMessage) (any, error) {
 		originalIDs = append(originalIDs, originalID)
 	}
 
-	// drop undo steps that would resurrect the destroyed requests
-	for _, originalID := range originalIDs {
-		if _, err := c.tx.Exec(
-			`DELETE FROM undo_log WHERE command = 'request.delete' AND input LIKE ?`,
-			fmt.Sprintf(`%%"ids":[%d]%%`, originalID),
-		); err != nil {
-			return nil, err
-		}
+	if _, err := c.tx.Exec(
+		`DELETE FROM undo_log WHERE command = 'request.delete' AND EXISTS (
+			SELECT 1 FROM json_each(undo_log.input, '$.ids') WHERE value IN (`+placeholders(len(originalIDs))+`))`,
+		originalIDs...,
+	); err != nil {
+		return nil, err
 	}
 
 	query := `DELETE FROM binned_requests WHERE id IN (` + placeholders(len(in.BinIDs)) + `)`

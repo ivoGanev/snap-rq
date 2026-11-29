@@ -6,7 +6,6 @@ import (
 	"errors"
 	_ "modernc.org/sqlite"
 	"testing"
-	"time"
 )
 
 func newTestRunner(t *testing.T) (*Runner, *sql.DB) {
@@ -241,7 +240,7 @@ func TestUndoOfCreateRemovesItAndRedoRestoresSameID(t *testing.T) {
 	}
 }
 
-func TestQuickRepeatsMergeIntoOneStep(t *testing.T) {
+func TestEveryRunIsItsOwnStep(t *testing.T) {
 	runner, db := newTestRunner(t)
 	if _, err := db.Exec(`CREATE TABLE widgets (id INTEGER PRIMARY KEY AUTOINCREMENT, name TEXT NOT NULL)`); err != nil {
 		t.Fatal(err)
@@ -254,14 +253,16 @@ func TestQuickRepeatsMergeIntoOneStep(t *testing.T) {
 	run(t, runner, "widget.rename", map[string]any{"id": 1, "name": "a"})
 	run(t, runner, "widget.rename", map[string]any{"id": 1, "name": "b"})
 
-	if got := runner.Status().UndoSteps; got != 1 {
-		t.Fatalf("expected 1 merged step, got %d", got)
+	if got := runner.Status().UndoSteps; got != 2 {
+		t.Fatalf("undo steps = %d, want 2", got)
 	}
-	if _, err := runner.Undo(); err != nil {
-		t.Fatal(err)
-	}
-	if widgetName(t, db, 1) != "original" {
-		t.Errorf("expected original back, got %q", widgetName(t, db, 1))
+	for _, want := range []string{"a", "original"} {
+		if _, err := runner.Undo(); err != nil {
+			t.Fatal(err)
+		}
+		if got := widgetName(t, db, 1); got != want {
+			t.Errorf("after undo got %q, want %q", got, want)
+		}
 	}
 }
 
@@ -307,9 +308,7 @@ func TestUndoLimitTrims(t *testing.T) {
 	createWidgets(t, db, "a", "b", "c")
 
 	run(t, runner, "widget.rename", map[string]any{"id": 1, "name": "x"})
-	time.Sleep(800 * time.Millisecond) // outside the merge window
 	run(t, runner, "widget.rename", map[string]any{"id": 2, "name": "y"})
-	time.Sleep(800 * time.Millisecond)
 	run(t, runner, "widget.rename", map[string]any{"id": 3, "name": "z"})
 
 	if got := runner.Status().UndoSteps; got != 2 {

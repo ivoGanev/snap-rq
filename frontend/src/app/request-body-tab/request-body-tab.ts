@@ -61,9 +61,6 @@ protected override async saveFor(requests: HttpRequest[], value: BodyValue): Pro
     requests.map((req) => req.id),
     value.body,
     value.bodyType,
-  );
-  await this.requestApi.bulkUpdateBodyForm(
-    requests.map((req) => req.id),
     value.bodyForm,
   );
 }
