@@ -206,12 +206,12 @@ func TestSetContentIsNotInUndoHistory(t *testing.T) {
 	f := newFixture(t)
 	project, _ := f.defaultProject()
 	created := f.run("script.attach", map[string]any{"request_id": 0, "project_id": project, "script_name": "auth"}).(models.Script)
-	before := len(f.runner.Steps())
+	before := len(f.runner.Steps().Undo)
 
 	f.run("script.set_content", map[string]any{"id": created.ID, "content": "one"})
 	f.run("script.set_content", map[string]any{"id": created.ID, "content": "two"})
 
-	if after := len(f.runner.Steps()); after != before {
+	if after := len(f.runner.Steps().Undo); after != before {
 		t.Errorf("undo steps went from %d to %d; editing text must not add any", before, after)
 	}
 }

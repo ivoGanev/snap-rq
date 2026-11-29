@@ -302,10 +302,11 @@ func (r *Runner) runWrite(name string, info Info, factory Factory, input json.Ra
 		events = append(events, event{EventChanged, changedEvent(name, reporter.Changes(input, resultRaw))})
 	}
 	if r.undoable[name] {
-		if err := r.recordUndo(tx, name, info.Label, string(input), snapshot, string(resultRaw), false); err != nil {
+		desc := describe(cmd, info.Label, input, []byte(snapshot), resultRaw)
+		if err := r.recordUndo(tx, name, info.Label, string(input), snapshot, string(resultRaw), desc, false); err != nil {
 			return nil, nil, err
 		}
-		r.lastAction, r.lastLabel = "run", info.Label
+		r.lastAction, r.lastLabel = "run", desc.Summary
 		events = append(events, event{EventHistory, r.status()})
 	}
 	if err := tx.Commit(); err != nil {
@@ -317,11 +318,11 @@ func (r *Runner) runWrite(name string, info Info, factory Factory, input json.Ra
 // recordUndo stores how to reverse this run — inside the run's own
 // transaction, so a committed change can never lack its undo row.
 // A redo keeps the rest of the redo list; any other run ends it.
-func (r *Runner) recordUndo(tx *sql.Tx, name, label, input, snapshot, result string, isRedo bool) error {
+func (r *Runner) recordUndo(tx *sql.Tx, name, label, input, snapshot, result string, desc Description, isRedo bool) error {
 	_, err := tx.Exec(
-		`INSERT INTO undo_log (command, label, input, snapshot, result, created_at, state)
-		 VALUES (?, ?, ?, ?, ?, ?, 'undo')`,
-		name, label, input, snapshot, result, time.Now().UnixMilli(),
+		`INSERT INTO undo_log (command, label, input, snapshot, result, created_at, state, summary, place)
+		 VALUES (?, ?, ?, ?, ?, ?, 'undo', ?, ?)`,
+		name, label, input, snapshot, result, time.Now().UnixMilli(), desc.Summary, desc.Place,
 	)
 	if err != nil {
 		return err
@@ -370,14 +371,14 @@ func (r *Runner) Undo() (UndoResult, error) {
 		if err := undoable.Undo([]byte(row.Snapshot), []byte(row.Result)); err != nil {
 			tx.Rollback()
 			r.deleteRow(row.ID)
-			skipped = append(skipped, fmt.Sprintf("Skipped %q: %v", row.Label, err))
+			skipped = append(skipped, fmt.Sprintf("Skipped %q: %v", row.summary(), err))
 			continue
 		}
 		// Re-inserted rather than flipped: the new id puts the step on top of
 		// the redo list, so redo repeats the most recently undone step first.
 		if _, err := tx.Exec(
-			`INSERT INTO undo_log (command, label, input, snapshot, result, created_at, state)
-			 SELECT command, label, input, snapshot, result, created_at, 'redo' FROM undo_log WHERE id = ?`,
+			`INSERT INTO undo_log (command, label, input, snapshot, result, created_at, state, summary, place)
+			 SELECT command, label, input, snapshot, result, created_at, 'redo', summary, place FROM undo_log WHERE id = ?`,
 			row.ID,
 		); err != nil {
 			tx.Rollback()
@@ -391,12 +392,12 @@ func (r *Runner) Undo() (UndoResult, error) {
 			return UndoResult{Skipped: skipped}, err
 		}
 
-		r.lastAction, r.lastLabel = "undo", row.Label
+		r.lastAction, r.lastLabel = "undo", row.summary()
 		emit([]event{
 			{EventChanged, changedEvent(row.Command, changesOf(cmd, row.Input, row.Result))},
 			{EventHistory, r.status()},
 		})
-		return UndoResult{Command: row.Command, Label: row.Label, Skipped: skipped}, nil
+		return UndoResult{Command: row.Command, Label: row.summary(), Skipped: skipped}, nil
 	}
 }
 
@@ -433,7 +434,8 @@ func (r *Runner) Redo() (UndoResult, error) {
 		return UndoResult{}, err
 	}
 	resultRaw, _ := json.Marshal(result)
-	if err := r.recordUndo(tx, row.Command, row.Label, row.Input, snapshot, string(resultRaw), true); err != nil {
+	desc := describe(cmd, row.Label, []byte(row.Input), []byte(snapshot), resultRaw)
+	if err := r.recordUndo(tx, row.Command, row.Label, row.Input, snapshot, string(resultRaw), desc, true); err != nil {
 		return UndoResult{}, err
 	}
 	if _, err := tx.Exec(`DELETE FROM undo_log WHERE id = ?`, row.ID); err != nil {
@@ -443,12 +445,12 @@ func (r *Runner) Redo() (UndoResult, error) {
 		return UndoResult{}, err
 	}
 
-	r.lastAction, r.lastLabel = "redo", row.Label
+	r.lastAction, r.lastLabel = "redo", desc.Summary
 	emit([]event{
 		{EventChanged, changedEvent(row.Command, changesOf(cmd, row.Input, string(resultRaw)))},
 		{EventHistory, r.status()},
 	})
-	return UndoResult{Command: row.Command, Label: row.Label}, nil
+	return UndoResult{Command: row.Command, Label: desc.Summary}, nil
 }
 
 // Status is the summary the undo menu keeps on screen.
@@ -473,59 +475,54 @@ func (r *Runner) status() Status {
 	r.db.QueryRow(`SELECT COUNT(*) FROM undo_log WHERE state = 'undo'`).Scan(&status.UndoSteps)
 	r.db.QueryRow(`SELECT COUNT(*) FROM undo_log WHERE state = 'redo'`).Scan(&status.RedoSteps)
 	if row := r.newestRow("undo"); row != nil {
-		status.NextUndoLabel = row.Label
+		status.NextUndoLabel = row.summary()
 	}
 	if row := r.newestRow("redo"); row != nil {
-		status.NextRedoLabel = row.Label
+		status.NextRedoLabel = row.summary()
 	}
 	return status
 }
 
-// StepInfo describes one undo log row for the inspector panel.
+// StepInfo is one undo step as the History panel shows it.
 type StepInfo struct {
-	Seq     int    `json:"seq"`
 	Command string `json:"command"`
-	Label   string `json:"label"`
-	At      string `json:"at"`
-	State   string `json:"state"`
-	Rows    string `json:"rows"`
+	Summary string `json:"summary"`
+	Place   string `json:"place"`
+	At      int64  `json:"at"` // unix milliseconds
 }
 
-// Steps lists every undo log row, oldest first.
-func (r *Runner) Steps() []StepInfo {
+// StepList is the history in the order Undo and Redo take it: Undo newest
+// first, Redo most recently undone first.
+type StepList struct {
+	Undo []StepInfo `json:"undo"`
+	Redo []StepInfo `json:"redo"`
+}
+
+// Steps lists the undo and redo steps.
+func (r *Runner) Steps() StepList {
 	r.mu.Lock()
 	defer r.mu.Unlock()
 
-	rows, err := r.db.Query(`SELECT id, command, label, input, created_at, state FROM undo_log ORDER BY id`)
+	list := StepList{Undo: []StepInfo{}, Redo: []StepInfo{}}
+	rows, err := r.db.Query(
+		`SELECT command, label, summary, place, created_at, state FROM undo_log ORDER BY id DESC`)
 	if err != nil {
-		return nil
+		return list
 	}
 	defer rows.Close()
-
-	var infos []StepInfo
-	seq := 0
 	for rows.Next() {
-		var id int64
-		var command, label, input, state string
-		var createdAt int64
-		if err := rows.Scan(&id, &command, &label, &input, &createdAt, &state); err != nil {
-			return nil
+		var row undoRow
+		if err := rows.Scan(&row.Command, &row.Label, &row.Summary, &row.Place, &row.CreatedAt, &row.State); err != nil {
+			return list
 		}
-		rowsText := input
-		if len(rowsText) > 80 {
-			rowsText = rowsText[:80] + "…"
+		step := StepInfo{Command: row.Command, Summary: row.summary(), Place: row.Place, At: row.CreatedAt}
+		if row.State == "redo" {
+			list.Redo = append(list.Redo, step)
+		} else {
+			list.Undo = append(list.Undo, step)
 		}
-		infos = append(infos, StepInfo{
-			Seq:     seq,
-			Command: command,
-			Label:   label,
-			At:      time.UnixMilli(createdAt).UTC().Format("2006-01-02 15:04:05"),
-			State:   state,
-			Rows:    rowsText,
-		})
-		seq++
 	}
-	return infos
+	return list
 }
 
 // ListCommands returns the catalog.
@@ -577,9 +574,10 @@ type UndoResult struct {
 func (r *Runner) newestRow(state string) *undoRow {
 	var row undoRow
 	err := r.db.QueryRow(
-		`SELECT id, command, label, input, snapshot, result, created_at, state
+		`SELECT id, command, label, input, snapshot, result, created_at, state, summary, place
 		 FROM undo_log WHERE state = ? ORDER BY id DESC LIMIT 1`, state,
-	).Scan(&row.ID, &row.Command, &row.Label, &row.Input, &row.Snapshot, &row.Result, &row.CreatedAt, &row.State)
+	).Scan(&row.ID, &row.Command, &row.Label, &row.Input, &row.Snapshot, &row.Result, &row.CreatedAt, &row.State,
+		&row.Summary, &row.Place)
 	if err != nil {
 		return nil
 	}
@@ -599,4 +597,25 @@ type undoRow struct {
 	Result    string
 	CreatedAt int64
 	State     string
+	Summary   string
+	Place     string
+}
+
+func (row undoRow) summary() string {
+	if row.Summary != "" {
+		return row.Summary
+	}
+	return row.Label
+}
+
+// describe asks a Describer for the step's words; others get their label.
+func describe(cmd Command, label string, input, snapshot, result json.RawMessage) Description {
+	if d, ok := cmd.(Describer); ok {
+		desc := d.Describe(input, snapshot, result)
+		if desc.Summary == "" {
+			desc.Summary = label
+		}
+		return desc
+	}
+	return Description{Summary: label}
 }
