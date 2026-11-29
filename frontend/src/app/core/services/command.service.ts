@@ -5,11 +5,12 @@ import type {
   CommandInfo,
   Status,
   StepInfo,
+  StepList,
   UndoResult,
 } from '../../../../bindings/snap-rq/backend/commands/models';
 import { ToastService } from './toast.service';
 
-export type { CommandInfo, Status, StepInfo, UndoResult };
+export type { CommandInfo, Status, StepInfo, StepList, UndoResult };
 
 /**
  * Angular wrapper around the Wails-generated CommandService bindings, plus
@@ -24,7 +25,7 @@ export class CommandApiService {
   readonly redoSteps = signal(0);
   readonly nextUndoLabel = signal('');
   readonly nextRedoLabel = signal('');
-  readonly devPanelOpen = signal(false);
+  readonly historyOpen = signal(false);
 
   constructor() {
     Events.On('command:history', ev => this.onStatus(ev.data as Status));
@@ -37,7 +38,8 @@ export class CommandApiService {
     this.nextRedoLabel.set(status.nextRedoLabel);
 
     // Toasts: brief, actionable, one at a time. Runs offer Undo, undos
-    // offer Redo, redos offer Undo.
+    // offer Redo, redos offer Undo. The History panel reports its own.
+    if (this.historyOpen()) return;
     switch (status.lastAction) {
       case 'run':
         if (status.lastLabel) {
@@ -45,10 +47,10 @@ export class CommandApiService {
         }
         break;
       case 'undo':
-        this.toasts.show(`Undid ${status.lastLabel}`, { label: 'Redo', run: () => this.redo() });
+        this.toasts.show(`Undone: ${status.lastLabel}`, { label: 'Redo', run: () => this.redo() });
         break;
       case 'redo':
-        this.toasts.show(`Redid ${status.lastLabel}`, { label: 'Undo', run: () => this.undo() });
+        this.toasts.show(`Redone: ${status.lastLabel}`, { label: 'Undo', run: () => this.undo() });
         break;
     }
   }
@@ -129,9 +131,9 @@ export class CommandApiService {
     return Commands.CommandService.Redo();
   }
 
-  async stack(): Promise<StepInfo[]> {
-    const steps = await Commands.CommandService.Stack();
-    return steps ?? [];
+  async history(): Promise<{ undo: StepInfo[]; redo: StepInfo[] }> {
+    const list = await Commands.CommandService.Stack();
+    return { undo: list?.undo ?? [], redo: list?.redo ?? [] };
   }
 
   async listCommands(): Promise<CommandInfo[]> {
@@ -139,11 +141,11 @@ export class CommandApiService {
     return commands ?? [];
   }
 
-  openDevPanel(): void {
-    this.devPanelOpen.set(true);
+  openHistory(): void {
+    this.historyOpen.set(true);
   }
 
-  closeDevPanel(): void {
-    this.devPanelOpen.set(false);
+  closeHistory(): void {
+    this.historyOpen.set(false);
   }
 }
