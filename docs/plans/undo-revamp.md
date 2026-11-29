@@ -38,11 +38,11 @@ Undo works, but it is hard to follow and hard to maintain:
   `Run`. `Snapshot`, `Undo` and `Changes` go away.
 - **D5. Redo restores, it never re-runs.** A redone create comes back under its original id,
   so steps after it keep working.
-- **D6. Undo refuses to overwrite.** Before undoing (or redoing), each recorded row must still
-  match what the step left behind (or found). If it changed since (edited, sent, moved by a
-  change in another view, deleted forever), the step is refused with a notice naming what
-  changed and where. Nothing is overwritten silently. This replaces the delete-forever
-  clean-up and stops "undo create" from destroying later edits.
+- **D6. Undo and redo always complete, and never destroy what they didn't make.** No step
+  is ever refused or skipped. When the data moved on since the step (edited, sent, changed
+  from another view, deleted forever), the rules under *Resilience* decide what happens.
+  When the outcome differs from a plain undo, the toast says so: *"Undone: Created “login” —
+  it had been edited since, so it went to the bin."*
 - **D7. Descriptions are generic.** A command declares a past-tense verb and its subject
   table in `Info` (`Verb: "Deleted", Subject: "http_requests"`). The sentence comes from the
   recorded rows of that table: one row → its name (*Deleted “login”*), several → a count
@@ -50,8 +50,7 @@ Undo works, but it is hard to follow and hard to maintain:
   context's title, sent by the frontend. `Describe`, the `summary`/`place` columns and their
   migration are removed.
 - **D8. The frontend stays as it is**, apart from sending the context and the new "nothing
-  here" notice. The History panel, toasts and shortcuts keep their look and behaviour, sealed
-  by tests before the backend changes (phase 0).
+  here" notice. The History panel, toasts and shortcuts keep their look and behaviour.
 
 ## Design
 
@@ -96,22 +95,48 @@ Step
   maintenance. The triggers write only while a one-row flag table says an undoable command is
   running; the runner sets the flag inside the command's transaction and clears it before
   commit, so sends and typing (`request.update`) are never recorded.
-- **Undo** (in a transaction): check D6, then apply the rows in reverse: delete inserted rows,
-  re-insert deleted rows with their original ids, restore the changed columns of updated rows.
-  Move the step to the context's redo list.
+- **Undo** (in one transaction): apply the rows in reverse under the *Resilience* rules:
+  remove inserted rows, re-insert deleted rows with their original ids, restore the changed
+  columns of updated rows. Move the step to the context's redo list.
 - **Redo**: the same, forwards, from the "after" rows.
+- **All or nothing.** A database error rolls the whole undo back, leaves the step where it
+  was and reports the error; a retry can succeed.
 - **New step** in a context clears that context's redo list only.
 - **Changes event.** `command:changed` is derived from the recorded rows (table → UI
   component, ids), for runs, undos and redos alike.
 - **Volatile columns** that the send flow updates on its own (`status_code`, `response_id`,
-  `last_used_at`, `use_score`) are neither restored nor compared in D6.
+  `last_used_at`, `use_score`) are never restored.
+
+### Resilience
+
+Undo and redo always finish. These rules decide what they do when the data moved on:
+
+1. **Put back only what the step changed.** An update restores only the columns the step
+   changed; later edits to other columns stay. If the same column was changed again later
+   (from another view), it is still set back: undo means "put back what this change did".
+2. **Undoing a create never deletes content added since.** An inserted row is deleted
+   outright only while it is unchanged and nothing new hangs off it. Otherwise it is removed
+   the way the user would remove it by hand, through that kind's own delete:
+   - a request edited or sent since goes to the **bin**, with its responses;
+   - a group that gained requests is **ungrouped**; the requests stay;
+   - a collection that gained requests is deleted the usual way: its requests go to the
+     bin, and the delete-collection **backup** is taken first;
+   - an environment that gained variables: the delete-environment backup is taken first.
+3. **Re-inserting deleted rows accepts what changed since.**
+   - A row that is already back (restored from the bin) is left as it is.
+   - A request whose collection is gone returns to the **bin**, restorable from there.
+   - A link whose other end is gone (a script link to a deleted script, a favourite item of
+     a deleted favourite) is dropped: it holds no content of its own.
+4. **Delete forever is final.** It removes the destroyed requests from every step in
+   memory, so no undo brings them back; the rest of those steps still undo.
+5. **Redo follows the same rules forwards.**
 
 ### API
 
 | Call | Change |
 |---|---|
 | `Execute(name, payload)` | + `context` (key, title) |
-| `Undo()` / `Redo()` | → `Undo(contextKey)` / `Redo(contextKey)`; refusals and "nothing here" come back in the result, not as errors |
+| `Undo()` / `Redo()` | → `Undo(contextKey)` / `Redo(contextKey)`; "nothing here" and any note on the outcome (D6) come back in the result, not as errors |
 | `UndoStep(id)` | new: the toast's Undo button and History panel clicks, which act on a step the user can see |
 | `History()` / `Stack()` | per context: counts and next labels for the open view; the panel's list carries each step's context |
 
@@ -123,14 +148,12 @@ open view keeps today's behaviour (undo back to it, asking first for several).
 
 ## Phases
 
-- [ ] **P0. Seal the frontend** (`test/undo-seal`, before any backend change). Playwright,
-  Chromium and WebKit, through the UI only: no `undo_log`, no step internals, no
-  `commands.undo()` from `page.evaluate` except to seed. See *Seal tests* below.
-- [ ] **P1. Spike** (R&D branch): triggers, cascade capture, undo/redo replay, D6 check, on
-  three commands (`request.delete`, `group.create`, `request.bulk_set`). Answers the risks
-  below.
-- [ ] **P2. Engine**: in-memory steps, triggers for all user-data tables, replay, D6,
-  derived `command:changed`. Port every undoable command to `Run` only. Drop `undo_log`.
+- [ ] **P1. Spike** (R&D branch): triggers, cascade capture, undo/redo replay and the
+  *Resilience* rules, on three commands (`request.delete`, `group.create`,
+  `request.bulk_set`). Answers the risks below.
+- [ ] **P2. Engine**: in-memory steps, triggers for all user-data tables, replay, the
+  *Resilience* rules, derived `command:changed`. Port every undoable command to `Run` only.
+  Drop `undo_log`.
 - [ ] **P3. Contexts**: views provide their context; `execute` sends it; contextual Ctrl+Z /
   Ctrl+Y; the "nothing to undo here" notice; toast Undo by step id; MCP approval text no
   longer promises Ctrl+Z.
@@ -139,25 +162,6 @@ open view keeps today's behaviour (undo back to it, asking first for several).
 - [ ] **P5. History panel**: open view first, "All changes", "Go there".
 - [ ] **P6. Clean-up**: delete `Snapshot`, `Undo`, `Changes`, `Describe` methods,
   `ReportsChanges`, the delete-forever undo clean-up and the redo re-insert workaround.
-  Enable the P0 tests marked `fixme`.
-
-## Seal tests (P0)
-
-Written against today's app. Tests for behaviour that is about to change are added now as
-`test.fixme`, with the expected new behaviour, and switched on in P3/P5.
-
-| Area | Test | Now |
-|---|---|---|
-| Shortcuts | Ctrl+Z in a collection undoes a delete made there; Ctrl+Y redoes it | pass |
-| Shortcuts | Ctrl+Z / Ctrl+Y inside a text field and the code editor leave app history alone | pass |
-| Toast | an action shows its toast with Undo; clicking it undoes, then offers Redo | pass |
-| Journeys | in one view, do → Ctrl+Z → old state on screen → Ctrl+Y → new state: delete requests, multi-select Body Apply, group, rename group, move to group, rename collection, restore from bin, delete script, delete environment, delete variable | pass |
-| History panel | opens from the toolbar; newest first; undone above "Now"; click undoes back with confirmation; Escape; live update; no toast while open | pass (sentences checked by name only, not exact wording, since D7 rewrites them) |
-| Context | Ctrl+Z in collection B does not undo a change made in collection A, and says where it was | fixme |
-| Context | the toast's Undo still works after switching view | fixme |
-| Redo | create → rename group → undo both → redo both: the group is back with its new name | fixme |
-| Safety | create request → type a URL → Ctrl+Z refuses and keeps the request | fixme |
-| Memory | after a restart the history is empty | fixme |
 
 ## Risks (answered by P1)
 
@@ -165,14 +169,13 @@ Written against today's app. Tests for behaviour that is about to change are add
   request's responses, script links, favourite items) or undo can't restore them.
 - **Size.** Deleting a request records its response bodies in memory. Bounded by the step
   limit; large deletes are also backed up (D3).
-- **Undoing a create that has been used since** (sent, responses added): D6 must refuse it
-  rather than cascade the responses away.
+- **"Unchanged and nothing new hangs off it"** (rule 2) needs a cheap, generic test: compare
+  the row with its recorded "after" (volatile columns aside) and look for rows that reference
+  it and were not created by the same step.
 - **Secrets.** Variable and cookie values are encrypted at rest, so recorded rows hold
   ciphertext only, as the undo log does today.
 
 ## Open questions
 
-- After a refusal (D6), does the step stay (Ctrl+Z repeats the notice) or is it dropped?
-  Proposal: it stays, and the notice says which change in which view to undo first.
 - Do the smart views (Recent, Most used…) share one context per project, or one each?
   Proposal: one each; it matches "the view on screen".
