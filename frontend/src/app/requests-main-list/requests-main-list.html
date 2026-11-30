@@ -394,6 +394,11 @@
       <kbd class="menu-kbd">Del</kbd>
     </button>
   } @else {
+    <button class="context-menu-item context-menu-item--with-hint" type="button" (click)="editRequest(req)">
+      <span>Edit request</span>
+      <kbd class="menu-kbd">Double-click</kbd>
+    </button>
+    <div class="context-menu-divider" aria-hidden="true"></div>
     <button class="context-menu-item" type="button" (click)="copyRequestCurl(req)">
       Copy cURL
     </button>

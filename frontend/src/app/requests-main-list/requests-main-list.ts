@@ -2405,6 +2405,10 @@ export class RequestsMainList {
   openZenMode(req: HttpRequestSummary | HttpBinnedRequestSummary, event: MouseEvent): void {
     // A quick Ctrl/Shift click pair is selecting, not asking for zen mode.
     if (event.ctrlKey || event.metaKey || event.shiftKey) return;
+    this.editRequest(req);
+  }
+
+  protected editRequest(req: HttpRequestSummary | HttpBinnedRequestSummary): void {
     this.contextMenu.close();
     if (this.state.showingBin()) return;
     this.selectCell(req as HttpRequestSummary, 'name');
