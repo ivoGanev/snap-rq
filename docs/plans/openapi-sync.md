@@ -11,19 +11,21 @@ option, off by default.
 
 ## Decisions
 
-- **D1. Sources are generic.** One `Source` interface (`backend/openapisync`) with three
-  kinds: `file`, `folder` (top level only) and `url`. GitHub, GitLab, S3 and a server's live
-  `/openapi.json` are all URL sources; no provider gets its own adapter. A new kind is a new
-  entry in `kinds`, and nothing else changes.
-- **D2. Private and public both work.** A URL source can send one header (for example
-  `Authorization: Bearer …`). The config holds the secret's name; the value comes from the
-  secrets vault when fetching.
-- **D3. Change detection has three steps, cheapest first.**
-  1. Skip the download: HTTP `If-None-Match` / `If-Modified-Since` (a 304 ends the check);
-     files compare name, size and modification time.
-  2. SHA-256 of the bytes: unchanged bytes end the check.
-  3. SHA-256 of the plan (the requests the spec describes, as import builds them). Only this
+- **D1. A source only reads bytes.** `Source.Read` returns the documents by file name; it
+  knows nothing about hashes, plans or collections. Two sources: `Local` (a file, or the
+  spec files at the top level of a folder) and `Remote` (a URL). GitHub, GitLab, S3 and a
+  server's live `/openapi.json` are all `Remote`; no provider gets its own adapter.
+- **D2. Private and public both work.** `Remote` can send one header (for example
+  `Authorization: Bearer …`). The stored config holds the secret's name; the caller resolves
+  the value from the vault before reading.
+- **D3. Change detection is written once, in `Check`, for every source.**
+  1. SHA-256 of the bytes: unchanged bytes end the check.
+  2. SHA-256 of the plan (the requests the spec describes, as import builds them). Only this
      hash decides the badge, so formatting, key order and descriptions don't.
+
+  HTTP `If-None-Match` can be added later as a wrapper around `Remote` if downloads matter.
+- **D3a. Import and sync parse the same way.** `openapi.PlanFromData` is the only spec parser;
+  import reads its file and calls it.
 - **D4. Review compares the spec with itself.** A snapshot of the last applied plan is kept.
   Each request is classified three ways (base = snapshot, theirs = new spec, mine = project):
 
@@ -42,8 +44,8 @@ option, off by default.
 
 ## Steps
 
-1. **Sources and check** — `Source`, `file` / `folder` / `url`, `Check`, and
-   `openapi.PlanFromData` / `Plan.Hash`. *(started)*
+1. **Sources and check** — `Source`, `Local`, `Remote`, `Check`, and
+   `openapi.PlanFromData` / `Plan.Hash` / `HashDocs`. *(done, not yet verified)*
 2. **Storage** — `openapi_sources` table (project, config, auto_sync, state, snapshot,
    last error, pending) and `collections.openapi_source_id`.
 3. **Three-way review** — `syncStatus` from the snapshot, conflict status in the dialog.

@@ -4,10 +4,10 @@ import (
 	"database/sql"
 	"encoding/json"
 	"fmt"
+	"os"
 	"path/filepath"
 	"strings"
 
-	"github.com/getkin/kin-openapi/openapi3"
 	"snap-rq/backend/backup"
 	"snap-rq/backend/commands"
 	"snap-rq/backend/models"
@@ -183,19 +183,12 @@ func normalizeBodyType(t string) string {
 	}
 }
 
-// loadPlan reads a spec file and flattens it into collections and requests.
-// External refs stay off: a spec must not make the app read other files or
-// URLs on its own.
 func loadPlan(filePath string) (importPlan, error) {
-	loader := openapi3.Loader{IsExternalRefsAllowed: false}
-	doc, err := loader.LoadFromFile(filePath)
+	data, err := os.ReadFile(filePath)
 	if err != nil {
-		return importPlan{}, fmt.Errorf("parsing openapi: %w", err)
+		return importPlan{}, err
 	}
-	if doc.Paths == nil || doc.Paths.Len() == 0 {
-		return importPlan{}, fmt.Errorf("this spec has no paths, nothing to import")
-	}
-	return buildPlan(doc), nil
+	return PlanFromData(map[string][]byte{filepath.Base(filePath): data})
 }
 
 // BackupBefore: an import can't be undone and changes many rows, so it
