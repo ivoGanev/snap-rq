@@ -13,6 +13,8 @@ type Release struct {
 	ReleaseURL string `json:"release_url"`
 	// Blocked explains why this install can't update itself; empty when it can.
 	Blocked string `json:"blocked,omitempty"`
+	// NeedsAdmin is set when installing asks for an administrator's password.
+	NeedsAdmin bool `json:"needs_admin,omitempty"`
 }
 
 // Watcher keeps the newest release found, from scheduled checks and checks

@@ -330,6 +330,7 @@ func (s *UpdaterService) checkGitHub() (*selfupdate.Release, error) {
 		Version:    release.Version,
 		ReleaseURL: "https://github.com/" + identity.UpdaterRepository + "/releases/tag/v" + release.Version,
 		Blocked:    selfupdate.RunningBlocked(runtime.GOOS),
+		NeedsAdmin: selfupdate.RunningNeedsAdmin(runtime.GOOS),
 	}, nil
 }
 
@@ -355,7 +356,31 @@ func (s *UpdaterService) Restart() error {
 	if blocked := selfupdate.RunningBlocked(runtime.GOOS); blocked != "" {
 		return errors.New(blocked)
 	}
+	if selfupdate.RunningNeedsAdmin(runtime.GOOS) {
+		return s.restartAsAdmin()
+	}
 	return s.app.Updater.Restart(context.Background())
+}
+
+// restartAsAdmin swaps the staged update in with an administrator's password,
+// then quits; the new version opens as the user, never as root.
+func (s *UpdaterService) restartAsAdmin() error {
+	staged := s.app.Updater.DownloadedPath()
+	if staged == "" {
+		return errors.New("no update has been downloaded yet")
+	}
+	target, err := selfupdate.RunningTarget(runtime.GOOS)
+	if err != nil {
+		return err
+	}
+	if err := selfupdate.SwapAsAdmin(target, staged); err != nil {
+		return err
+	}
+	if err := selfupdate.RelaunchAfterExit(os.Getpid(), target); err != nil {
+		return fmt.Errorf("SnapRQ was updated, but couldn't reopen itself: %w. Quit and open it again", err)
+	}
+	s.app.Quit()
+	return nil
 }
 
 // configureUpdater wires the in-app self-updater to GitHub Releases.
