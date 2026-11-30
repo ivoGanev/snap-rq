@@ -34,19 +34,23 @@ func Writable(dir string) error {
 	return os.Remove(name)
 }
 
+// NeedsAdmin reports whether replacing the program at exe takes an
+// administrator's password: a macOS app in a folder the user can't write.
+func NeedsAdmin(exe, goos string) bool {
+	return goos == "darwin" && Writable(filepath.Dir(Target(exe, goos))) != nil
+}
+
 // Blocked explains why an update can't replace the program at exe, or is "".
 // The updater writes beside the program, so a folder the user can't write
-// (a system Applications or bin folder) would leave the app closed and
-// unchanged; this is checked before anything is downloaded or quit.
+// (a system bin folder) would leave the app closed and unchanged; this is
+// checked before anything is downloaded or quit. macOS asks for an
+// administrator instead (see NeedsAdmin).
 func Blocked(exe, goos string) string {
 	dir := filepath.Dir(Target(exe, goos))
-	if Writable(dir) == nil {
+	if goos == "darwin" || Writable(dir) == nil {
 		return ""
 	}
 	switch goos {
-	case "darwin":
-		return fmt.Sprintf("SnapRQ can't update itself in %s: your user can't write there. "+
-			"Move SnapRQ to the Applications folder in your home folder, or download the new version and replace it yourself.", dir)
 	case "linux":
 		return fmt.Sprintf("SnapRQ can't update itself in %s: your user can't write there. "+
 			"Install the new version's package, or download it yourself.", dir)
@@ -58,12 +62,35 @@ func Blocked(exe, goos string) string {
 
 // RunningBlocked is Blocked for the running program.
 func RunningBlocked(goos string) string {
-	exe, err := os.Executable()
+	exe, err := runningExe()
 	if err != nil {
 		return ""
+	}
+	return Blocked(exe, goos)
+}
+
+// RunningNeedsAdmin is NeedsAdmin for the running program.
+func RunningNeedsAdmin(goos string) bool {
+	exe, err := runningExe()
+	return err == nil && NeedsAdmin(exe, goos)
+}
+
+// RunningTarget is Target for the running program.
+func RunningTarget(goos string) (string, error) {
+	exe, err := runningExe()
+	if err != nil {
+		return "", err
+	}
+	return Target(exe, goos), nil
+}
+
+func runningExe() (string, error) {
+	exe, err := os.Executable()
+	if err != nil {
+		return "", err
 	}
 	if resolved, err := filepath.EvalSymlinks(exe); err == nil {
 		exe = resolved
 	}
-	return Blocked(exe, goos)
+	return exe, nil
 }

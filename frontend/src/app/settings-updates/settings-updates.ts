@@ -21,6 +21,7 @@ export class SettingsUpdates implements OnInit {
   protected readonly currentVersion = signal('');
   protected readonly newVersion = signal('');
   protected readonly releaseUrl = signal('');
+  protected readonly needsAdmin = signal(false);
   protected readonly stage = signal('Downloading');
   protected readonly written = signal(0);
   protected readonly total = signal(0);
@@ -93,6 +94,7 @@ export class SettingsUpdates implements OnInit {
   private show(info: Release): void {
     this.newVersion.set(info.version);
     this.releaseUrl.set(info.release_url);
+    this.needsAdmin.set(!!info.needs_admin);
     // This install can't replace itself: say why, instead of a button that would fail.
     if (info.blocked) {
       this.message.set(info.blocked);

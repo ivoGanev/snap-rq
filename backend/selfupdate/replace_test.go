@@ -54,7 +54,6 @@ func TestBlockedExplainsAFolderThatCantBeWritten(t *testing.T) {
 
 	missing := filepath.Join(t.TempDir(), "missing")
 	for goos, advice := range map[string]string{
-		"darwin":  "Move SnapRQ to the Applications folder in your home folder",
 		"linux":   "Install the new version's package",
 		"windows": "Download the new version and install it yourself",
 	} {
@@ -62,5 +61,22 @@ func TestBlockedExplainsAFolderThatCantBeWritten(t *testing.T) {
 		if !strings.Contains(got, "can't update itself in "+missing) || !strings.Contains(got, advice) {
 			t.Errorf("%s: %q, want the folder and %q", goos, got, advice)
 		}
+	}
+}
+
+func TestAMacAppInAFolderTheUserCantWriteAsksForAnAdministrator(t *testing.T) {
+	missing := filepath.Join(t.TempDir(), "missing")
+	app := filepath.Join(missing, "SnapRQ.app", "Contents", "MacOS", "SnapRQ")
+	if got := Blocked(app, "darwin"); got != "" {
+		t.Errorf("blocked instead of asking for an administrator: %s", got)
+	}
+	if !NeedsAdmin(app, "darwin") {
+		t.Error("no administrator asked for")
+	}
+	if NeedsAdmin(filepath.Join(missing, "snaprq"), "linux") {
+		t.Error("Linux asks for an administrator")
+	}
+	if NeedsAdmin(filepath.Join(t.TempDir(), "snaprq"), "darwin") {
+		t.Error("a writable folder asks for an administrator")
 	}
 }

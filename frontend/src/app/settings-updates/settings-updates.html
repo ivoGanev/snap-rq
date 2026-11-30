@@ -26,6 +26,12 @@
       <p class="settings-option-help">
         It is downloaded and checked first, and SnapRQ restarts to finish installing it.
       </p>
+      @if (needsAdmin()) {
+        <p class="settings-option-help">
+          SnapRQ's folder can only be changed by an administrator, so macOS asks for a password
+          when it restarts.
+        </p>
+      }
       <div class="updates-actions">
         <button class="settings-updates-button" type="button" (click)="install()">
           Download and install
@@ -52,7 +58,13 @@
     }
     @case ('ready') {
       <p class="settings-option-label">Version {{ newVersion() }} is ready.</p>
-      <p class="settings-option-help">Restart SnapRQ to finish the update.</p>
+      <p class="settings-option-help">
+        @if (needsAdmin()) {
+          Restart SnapRQ to finish the update. macOS will ask for an administrator's password.
+        } @else {
+          Restart SnapRQ to finish the update.
+        }
+      </p>
       <div class="updates-actions">
         <button class="settings-updates-button" type="button" (click)="restart()">
           Restart now
