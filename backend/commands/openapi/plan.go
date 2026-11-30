@@ -32,10 +32,14 @@ type importPlan struct {
 // buildPlan flattens an OpenAPI document into collections (one per tag, or the
 // spec title for untagged operations) and the requests each holds.
 func buildPlan(doc *openapi3.T) importPlan {
+	byTag := map[string]*collectionSeed{}
+	addOperations(byTag, doc)
+	return sortedPlan(byTag)
+}
+
+func addOperations(byTag map[string]*collectionSeed, doc *openapi3.T) {
 	title := defaultTitle(doc)
 	base := firstServerURL(doc)
-
-	byTag := map[string]*collectionSeed{}
 	for path, item := range doc.Paths.Map() {
 		for method, op := range item.Operations() {
 			tag := title
@@ -50,7 +54,11 @@ func buildPlan(doc *openapi3.T) importPlan {
 			col.Requests = append(col.Requests, operationSeed(base, path, method, op))
 		}
 	}
+}
 
+// sortedPlan orders collections by name and requests by URL then method, so
+// the same spec always gives the same plan (and the same Hash).
+func sortedPlan(byTag map[string]*collectionSeed) importPlan {
 	names := make([]string, 0, len(byTag))
 	for name := range byTag {
 		names = append(names, name)
