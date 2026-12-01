@@ -1,0 +1,14 @@
+{
+  "openapi": "3.1.0",
+  "info": { "title": "Pets 3.1", "version": "1.0" },
+  "servers": [{ "url": "https://{env}.example.com", "variables": { "env": { "default": "api" } } }],
+  "paths": {
+    "/pets/{id}": {
+      "put": {
+        "tags": ["pets"],
+        "summary": "Replace a pet",
+        "requestBody": { "content": { "application/json": { "example": { "name": "Max" } } } }
+      }
+    }
+  }
+}

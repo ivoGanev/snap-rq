@@ -1,0 +1,45 @@
+openapi: 3.0.3
+info:
+  title: Pets API
+  version: "1.0"
+servers:
+  - url: https://api.example.com/v1
+paths:
+  /pets:
+    get:
+      tags: [pets]
+      summary: List pets
+      parameters:
+        - name: limit
+          in: query
+        - name: X-Tenant
+          in: header
+    post:
+      tags: [pets]
+      summary: Add a pet
+      requestBody:
+        content:
+          application/json:
+            example:
+              name: Rex
+  /pets/{id}:
+    get:
+      tags: [pets]
+      operationId: getPet
+  /upload:
+    post:
+      tags: [files]
+      summary: Upload
+      requestBody:
+        content:
+          multipart/form-data:
+            schema:
+              type: object
+              properties:
+                file:
+                  type: string
+                note:
+                  type: string
+  /health:
+    get:
+      summary: Health

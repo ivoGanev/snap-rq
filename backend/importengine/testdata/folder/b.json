@@ -1,0 +1,7 @@
+{
+  "swagger": "2.0",
+  "info": { "title": "B", "version": "1" },
+  "host": "b.example.com",
+  "schemes": ["https"],
+  "paths": { "/b": { "get": { "tags": ["shared"], "summary": "From B" } } }
+}
