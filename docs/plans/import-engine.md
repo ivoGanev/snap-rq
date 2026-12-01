@@ -1350,7 +1350,3 @@ ALTER TABLE http_requests ADD COLUMN import_item_id   TEXT;
 - **Security schemes → auth.** The model carries them; whether import turns them into headers
   with `{{variables}}`.
 - **Server variables** (`{env}` in a server URL) → environment variables?
-- **The catalog's round trip.** `import.apply` takes the catalog back from the frontend. It is
-  re-diffed against the database, so a changed catalog can't touch unlinked requests, but it
-  could add or change linked ones as the user's own edit would. Fine for the UI; MCP's
-  `import_collection` never lets the client send a catalog, only picks.
