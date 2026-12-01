@@ -100,11 +100,11 @@ var Catalog = []ToolMeta{
 
 	// import (export is a file write and is never exposed)
 	{"list_import_sources", "List a project's saved import sources: where each import came from, whether it is checked for changes (auto_sync), and the collections holding its requests. Tokens are never shown.", RiskRead, "import.source.list"},
-	{"preview_import", "Read an OpenAPI 3.x or Swagger 2.0 spec from a local file or folder (or a saved source) and show what importing it would do: per collection, each request as added, changed, conflict (changed in the spec and by the user), removed or unchanged, with field changes. Changes nothing.", RiskRead, "import.preview"},
+	{"get_import_preview", "Read an OpenAPI 3.x or Swagger 2.0 spec from a local file or folder (or a saved source) and show what importing it would do: per collection, each request as added, changed, conflict (changed in the spec and by the user), removed or unchanged, with field changes. Changes nothing.", RiskRead, "import.preview"},
 	{"import_collection", "Import a spec from a local file or folder (or a saved source) into a project: adds the picked requests and updates picked changed ones; without picks, adds every new request. The source is saved so a later import or sync matches the same requests. Not undoable; a backup is taken first.", RiskContent, "import.apply"},
 	{"set_import_auto_sync", "Turn checking a saved import source for changes on or off.", RiskOrganize, "import.source.update"},
 	{"unlink_import_source", "Forget a saved import source. Its requests stay, no longer linked.", RiskOrganize, "import.source.remove"},
-	{"preview_import_url", "Like preview_import, for a public spec at an http or https URL: SnapRQ fetches it.", RiskExternal, "import.preview"},
+	{"preview_import_url", "Like get_import_preview, for a public spec at an http or https URL: SnapRQ fetches it.", RiskExternal, "import.preview"},
 	{"import_collection_url", "Like import_collection, for a public spec at an http or https URL: SnapRQ fetches it.", RiskExternal, "import.apply"},
 }
 

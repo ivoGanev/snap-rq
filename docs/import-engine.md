@@ -253,7 +253,7 @@ writes them through the engine and saves the file.
 | Tool | Runs | Class | On by default |
 |---|---|---|---|
 | `list_import_sources` | `import.source.list` | read | yes |
-| `preview_import` | `import.preview` on a local file, folder or saved source | read | yes |
+| `get_import_preview` | `import.preview` on a local file, folder or saved source | read | yes |
 | `import_collection` | `import.preview`, then `import.apply` with what it read | content: the user approves each call | yes |
 | `set_import_auto_sync` | `import.source.update` | organize | yes |
 | `unlink_import_source` | `import.source.remove` | organize | yes |

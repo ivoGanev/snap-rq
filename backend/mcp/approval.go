@@ -25,6 +25,7 @@ var approvalTools = map[string]bool{
 	"edit_request_content": true,
 	"create_requests":      true,
 	"delete_requests":      true,
+	"import_collection":    true,
 }
 
 // asksFirst reports whether a tool needs the user's approval: every tool that

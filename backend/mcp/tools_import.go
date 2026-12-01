@@ -23,7 +23,7 @@ type importCollectionInput struct {
 	ProjectID int64              `json:"project_id" jsonschema:"id of the project to import into"`
 	Path      string             `json:"path,omitempty" jsonschema:"absolute path to a spec file, or a folder whose top-level .yaml, .yml and .json files are read"`
 	SourceID  int64              `json:"source_id,omitempty" jsonschema:"a saved import source (from list_import_sources) instead of a path"`
-	Picks     *[]importPickInput `json:"picks,omitempty" jsonschema:"requests to bring in, by item_id from preview_import; left out adds every new request and changes nothing else"`
+	Picks     *[]importPickInput `json:"picks,omitempty" jsonschema:"requests to bring in, by item_id from get_import_preview; left out adds every new request and changes nothing else"`
 	AutoSync  *bool              `json:"auto_sync,omitempty" jsonschema:"keep checking the source for changes; left out keeps a saved source's setting (off for a new one)"`
 }
 
@@ -51,7 +51,7 @@ type autoSyncInput struct {
 func init() {
 	bindings = append(bindings,
 		binding{"list_import_sources", addTool[projectInput]},
-		binding{"preview_import", customTool(previewImport)},
+		binding{"get_import_preview", customTool(previewImport)},
 		binding{"import_collection", customTool(importCollection)},
 		binding{"set_import_auto_sync", addTool[autoSyncInput]},
 		binding{"unlink_import_source", addTool[sourceIDInput]},
