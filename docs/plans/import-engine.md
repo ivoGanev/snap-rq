@@ -32,48 +32,79 @@ Replaces the current OpenAPI import and export, and supersedes the `rnd/openapi-
 
 ```mermaid
 flowchart TB
-    subgraph clients[Callers]
-        UI[Angular UI]
-        MCP[MCP tools]
-        W[Sync watcher]
+    subgraph outside[Outside SnapRQ]
+        AI[MCP client]
+        FS[(Files and folders)]
+        NET[(URLs)]
     end
 
-    subgraph app[App]
-        S[ImportService]
-        C["Commands: import.*, export.catalog<br/>database only"]
-        DB[(SQLite)]
+    subgraph frontend["Frontend: Angular, in the webview"]
+        ID["Import dialog<br/>source + Keep in sync"]
+        RD[Review dialog]
+        SB["Sidebar<br/>badge + context menu"]
+        EX[Export dialog]
     end
 
-    subgraph engine["Engine: backend/importengine, no app imports"]
-        E[Engine facade]
-        SRC["source<br/>Local, Remote"]
-        REG["format registry"]
-        OA["format/openapi<br/>2.0, 3.0, 3.1"]
-        PM["format/postman<br/>(later)"]
-        CAT["catalog<br/>neutral requests"]
-        D["diff<br/>depends on nothing"]
+    subgraph backend["Backend: Go"]
+        subgraph app["App: backend/services, backend/commands, backend/mcp"]
+            S["ImportService<br/>bound to the frontend"]
+            W[SyncWatcher]
+            M[MCP server tools]
+            RUN[Command runner]
+            C["Commands: import.*, export.catalog<br/>database only"]
+            DB[(SQLite)]
+        end
+
+        subgraph engine["Engine: backend/importengine, no app imports"]
+            E[Engine facade]
+            SRC["source<br/>Local, Remote"]
+            REG[format registry]
+            OA["format/openapi<br/>2.0, 3.0, 3.1"]
+            PM["format/postman<br/>(later)"]
+            CAT["catalog<br/>neutral requests"]
+            D["diff<br/>depends on nothing"]
+        end
     end
 
-    UI --> S
-    MCP --> S
+    ID -- "binding call" --> S
+    RD -- "binding call" --> S
+    SB -- "binding call" --> S
+    EX -- "binding call" --> S
+    W -- "event: changes / error" --> SB
+
+    AI -- "MCP protocol" --> M
+    M --> S
     W --> S
+
     S --> E
-    S --> C
+    S -- "runner.Run" --> RUN
+    RUN --> C
     C --> DB
     C --> CAT
     C --> D
+
     E --> SRC
     E --> REG
     REG --> OA
     REG --> PM
     OA --> CAT
     PM --> CAT
-    CAT -. implements Diffable .-> D
-    OA -. API implements Diffable .-> D
+    CAT -. "implements Diffable" .-> D
+    OA -. "API implements Diffable" .-> D
+
+    SRC -- read --> FS
+    SRC -- "HTTP GET" --> NET
+    S -- "export file" --> FS
 ```
 
-Dependencies only point down. `diff` imports nothing; `catalog` imports `diff`; formats import
-`catalog`; the facade imports formats and `source`; the app imports the engine.
+- **The frontend only talks to `ImportService`**, through Wails bindings, and only listens for
+  the watcher's events. It never runs import commands itself.
+- **Only commands touch SQLite**, through the runner. The service, the watcher and the MCP tools
+  reach the database through the service and the runner.
+- **Only the engine's `source` reads files and URLs**; the service writes export files.
+- **Engine dependencies only point down:** `diff` imports nothing, `catalog` imports `diff`,
+  formats import `catalog`, the facade imports formats and `source`. The app imports the
+  engine, never the other way round.
 
 ## Packages
 
@@ -903,18 +934,27 @@ func (s *ImportService) Export(projectID int64, formatName, version, path string
 ```mermaid
 sequenceDiagram
     actor U as User
-    participant UI
-    participant S as ImportService
-    participant E as Engine
-    participant R as Runner
-    participant DB
+    box Frontend
+        participant UI as Import / review dialog
+    end
+    box Backend
+        participant S as ImportService
+        participant E as Engine
+        participant R as Runner + commands
+        participant DB as SQLite
+    end
+    participant X as File, folder or URL
 
-    U->>UI: Import: file, folder or URL; Keep in sync (off)
-    UI->>S: Preview(project, source)
-    S->>R: import.source.get (saved source with auth only)
-    R-->>S: resolved header value
+    U->>UI: choose file, folder or URL; Keep in sync (off)
+    UI->>S: Preview(project, source)  [binding]
+    opt saved source with auth
+        S->>R: import.source.get
+        R->>DB: read source
+        R-->>S: config, resolved header value
+    end
     S->>E: Read(source)
-    E->>E: Source.Read → Documents
+    E->>X: Source.Read
+    X-->>E: Documents
     E->>E: Registry: Detect → Format.Read → Catalog
     E-->>S: Catalog, warnings
     S->>R: import.preview(project, catalog, source_id)
@@ -923,7 +963,7 @@ sequenceDiagram
     S-->>UI: token, warnings, review
     UI->>U: review dialog
     U->>UI: picks
-    UI->>S: Import(token, picks, autoSync)
+    UI->>S: Import(token, picks, autoSync)  [binding]
     S->>R: import.apply(catalog, picks, auto_sync)
     R->>DB: backup, insert/update, links, source + snapshot
     R-->>S: counts, source_id
@@ -934,30 +974,41 @@ sequenceDiagram
 
 ```mermaid
 sequenceDiagram
-    participant W as SyncWatcher
-    participant S as ImportService
-    participant E as Engine
-    participant R as Runner
-    participant UI
+    box Backend
+        participant W as SyncWatcher
+        participant S as ImportService
+        participant E as Engine
+        participant R as Runner + commands
+        participant DB as SQLite
+    end
+    participant X as File, folder or URL
+    box Frontend
+        participant SB as Sidebar
+    end
 
     loop start-up, window focus, every 30 s (local) / 5 min (URL)
         W->>R: import.source.list (auto_sync on)
+        R->>DB: read sources
         R-->>W: sources
-        W->>S: open(source)
+        W->>S: check(source)
+        S->>R: import.source.get
+        R->>DB: config, snapshot
+        R-->>S: config, resolved auth, snapshot
         S->>E: Read(source)
+        E->>X: Source.Read
+        X-->>E: Documents
         E-->>S: Catalog
-        S->>R: import.source.get (snapshot)
-        R-->>S: snapshot
         S->>E: Diff(snapshot, catalog)
-        E-->>W: changes
+        E-->>S: changes
+        S-->>W: changes or error
         alt changes
-            W->>UI: event: source N has K changes
+            W-)SB: event: source N has K changes
         else error
-            W->>UI: event: source N failed (message)
+            W-)SB: event: source N failed (message)
         end
     end
-    UI->>UI: badge on the source's collections
-    Note over UI,S: clicking the badge runs the Import flow with source_id
+    SB->>SB: badge on the source's collections
+    Note over SB,S: clicking the badge opens the review: the Import flow with source_id
 ```
 
 ### Export
@@ -965,18 +1016,25 @@ sequenceDiagram
 ```mermaid
 sequenceDiagram
     actor U as User
-    participant UI
-    participant S as ImportService
-    participant R as Runner
-    participant E as Engine
+    box Frontend
+        participant UI as Export dialog
+    end
+    box Backend
+        participant S as ImportService
+        participant R as Runner + commands
+        participant DB as SQLite
+        participant E as Engine
+    end
+    participant F as File
 
-    U->>UI: Export: format, version, file
-    UI->>S: Export(project, format, version, path)
+    U->>UI: format, version, file
+    UI->>S: Export(project, format, version, path)  [binding]
     S->>R: export.catalog(project)
+    R->>DB: read requests
     R-->>S: Catalog
     S->>E: Write(catalog, format, version)
     E-->>S: bytes
-    S->>S: write file
+    S->>F: write file
     S-->>UI: counts
 ```
 
@@ -984,16 +1042,37 @@ sequenceDiagram
 
 ```mermaid
 flowchart LR
-    T[MCP tool call] --> P{tool enabled?}
-    P -- no --> N[refused]
-    P -- yes --> K{source kind}
-    K -- "url, from preview_import / import_collection" --> N2["refused: use the _url tool"]
-    K -- "auth given" --> N3["refused: auth is set in SnapRQ only"]
-    K -- "file, folder, saved source_id" --> S[ImportService.Preview]
-    K -- "url via *_url tool" --> S
-    S --> A{apply?}
-    A -- preview tool --> RES[review]
-    A -- import tool --> APP["approval prompt (content class)"] --> I[ImportService.Import]
+    subgraph outside[Outside SnapRQ]
+        T[MCP client: tool call]
+    end
+
+    subgraph backend["Backend: Go"]
+        P{tool enabled?}
+        K{source}
+        S[ImportService.Preview]
+        A{which tool?}
+        I[ImportService.Import]
+        N[refused]
+        N2["refused: use the _url tool"]
+        N3["refused: auth is set in SnapRQ only"]
+    end
+
+    subgraph frontend["Frontend: Angular"]
+        APP["approval prompt<br/>(content class)"]
+    end
+
+    T --> P
+    P -- no --> N
+    P -- yes --> K
+    K -- "url, from preview_import / import_collection" --> N2
+    K -- "auth given" --> N3
+    K -- "file, folder, saved source_id" --> S
+    K -- "url via a _url tool" --> S
+    S --> A
+    A -- "preview tool" --> RES[review returned to the client]
+    A -- "import tool" --> APP
+    APP -- approved --> I
+    APP -- declined --> N
 ```
 
 ## MCP
