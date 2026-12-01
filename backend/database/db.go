@@ -190,6 +190,10 @@ func OpenWith(dbPath string, beforeMigrate func(*sql.DB)) (*sql.DB, error) {
 		return nil, fmt.Errorf("migrating database: %w", err)
 	}
 
+	if err := createImportSources(db); err != nil {
+		return nil, fmt.Errorf("migrating database: %w", err)
+	}
+
 	if err := ensureDefaultCollection(db); err != nil {
 		return nil, fmt.Errorf("ensuring default collection: %w", err)
 	}
@@ -1059,6 +1063,44 @@ func createRequestGroups(db *sql.DB) error {
 	// groups counts by it; without an index both scan every request.
 	if _, err := db.Exec(`CREATE INDEX IF NOT EXISTS idx_http_requests_group_id ON http_requests(group_id)`); err != nil {
 		return fmt.Errorf("indexing http_requests.group_id: %w", err)
+	}
+	return nil
+}
+
+// createImportSources stores where imported requests came from, so an import
+// can be reviewed and synced again. auth_token is encrypted by the vault.
+func createImportSources(db *sql.DB) error {
+	if _, err := db.Exec(`
+		CREATE TABLE IF NOT EXISTS import_sources (
+			id INTEGER PRIMARY KEY AUTOINCREMENT,
+			project_id INTEGER NOT NULL,
+			format TEXT NOT NULL,
+			location_key TEXT NOT NULL,
+			config TEXT NOT NULL,
+			auth_token TEXT NOT NULL DEFAULT '',
+			auto_sync INTEGER NOT NULL DEFAULT 0,
+			snapshot TEXT NOT NULL DEFAULT '',
+			created_at INTEGER NOT NULL DEFAULT 0,
+			updated_at INTEGER NOT NULL DEFAULT 0,
+			FOREIGN KEY (project_id) REFERENCES projects(id) ON DELETE CASCADE
+		);
+		CREATE INDEX IF NOT EXISTS idx_import_sources_project_id ON import_sources(project_id);
+	`); err != nil {
+		return fmt.Errorf("creating import_sources: %w", err)
+	}
+	if !columnExists(db, "http_requests", "import_source_id") {
+		if _, err := db.Exec(`ALTER TABLE http_requests ADD COLUMN import_source_id INTEGER
+			REFERENCES import_sources(id) ON DELETE SET NULL`); err != nil {
+			return fmt.Errorf("adding import_source_id to http_requests: %w", err)
+		}
+	}
+	if !columnExists(db, "http_requests", "import_item_id") {
+		if _, err := db.Exec(`ALTER TABLE http_requests ADD COLUMN import_item_id TEXT`); err != nil {
+			return fmt.Errorf("adding import_item_id to http_requests: %w", err)
+		}
+	}
+	if _, err := db.Exec(`CREATE INDEX IF NOT EXISTS idx_http_requests_import_source_id ON http_requests(import_source_id)`); err != nil {
+		return fmt.Errorf("indexing http_requests.import_source_id: %w", err)
 	}
 	return nil
 }

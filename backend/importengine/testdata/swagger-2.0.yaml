@@ -1,0 +1,33 @@
+swagger: "2.0"
+info:
+  title: Legacy
+  version: "1"
+host: legacy.example.com
+basePath: /v2
+schemes: [http]
+paths:
+  /pets:
+    post:
+      tags: [pets]
+      summary: Add a pet
+      consumes: [application/json]
+      parameters:
+        - name: body
+          in: body
+          schema:
+            type: object
+            example:
+              name: Rex
+  /pets/{id}/photo:
+    post:
+      tags: [pets]
+      summary: Upload a photo
+      consumes: [multipart/form-data]
+      parameters:
+        - name: id
+          in: path
+          required: true
+          type: string
+        - name: photo
+          in: formData
+          type: file

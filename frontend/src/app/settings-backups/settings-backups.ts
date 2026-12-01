@@ -16,7 +16,7 @@ const TRIGGER_LABELS: Record<BackupTrigger, string> = {
   delete_environment: 'Deleting an environment with variables',
   delete_requests: 'Deleting many requests at once',
   permanent_delete: 'Deleting from the Trash forever',
-  openapi_import: 'Importing an OpenAPI spec',
+  openapi_import: 'Importing requests',
   secrets_reset: 'Clearing secret values (Start over)',
   app_update: 'Updating SnapRQ',
 };

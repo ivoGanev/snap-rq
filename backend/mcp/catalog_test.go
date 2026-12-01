@@ -12,12 +12,12 @@ import (
 func TestExposedToolNames(t *testing.T) {
 	want := []string{
 		"add_to_favourite", "attach_script", "bulk_edit_requests", "create_collection", "create_favourite",
-		"create_request", "create_requests", "delete_requests", "detach_script", "duplicate_request", "edit_request_content", "get_request", "import_openapi",
-		"list_collections", "list_environments", "list_favourites", "list_profiles", "list_projects", "list_recent_requests", "list_requests",
-		"list_responses", "list_script_requests", "list_scripts", "list_trash", "list_variables", "move_requests",
+		"create_request", "create_requests", "delete_requests", "detach_script", "duplicate_request", "edit_request_content", "get_import_preview", "get_request", "import_collection", "import_collection_url",
+		"list_collections", "list_environments", "list_favourites", "list_import_sources", "list_profiles", "list_projects", "list_recent_requests", "list_requests",
+		"list_responses", "list_script_requests", "list_scripts", "list_trash", "list_variables", "move_requests", "preview_import_url",
 		"remove_from_favourite", "rename_collection", "rename_favourite", "rename_script",
 		"reorder_favourite_requests", "reorder_requests", "reorder_script_requests",
-		"restore_from_trash", "select_environment", "set_favourite_request_colors", "set_script_request_colors",
+		"restore_from_trash", "select_environment", "set_favourite_request_colors", "set_import_auto_sync", "set_script_request_colors", "unlink_import_source",
 	}
 	var got []string
 	for _, m := range Catalog {
@@ -56,7 +56,7 @@ func TestNoToolCallsANeverExposedCommand(t *testing.T) {
 func TestOnlyShippedClassesAreAvailable(t *testing.T) {
 	for _, m := range Catalog {
 		switch m.Risk {
-		case RiskRead, RiskOrganize, RiskContent:
+		case RiskRead, RiskOrganize, RiskContent, RiskExternal:
 		default:
 			t.Errorf("%s is %s; that class has no tools yet", m.Name, m.Risk)
 		}
@@ -78,7 +78,9 @@ func TestContentToolsAskFirst(t *testing.T) {
 		if m.Risk == RiskContent && !approvalTools[m.Name] {
 			t.Errorf("%s changes what a request sends but does not ask first", m.Name)
 		}
-		if m.Risk == RiskContent && m.Name != "edit_request_content" && m.Name != "create_requests" {
+		switch {
+		case m.Risk != RiskContent, m.Name == "edit_request_content", m.Name == "create_requests", m.Name == "import_collection":
+		default:
 			t.Errorf("unexpected content tool %s", m.Name)
 		}
 	}

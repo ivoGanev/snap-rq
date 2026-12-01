@@ -7,9 +7,42 @@
 //   /echo           200 {"headers": the request's headers, "url": its path and query}
 //   /secrets        200 a login response: secrets in the body, a token and a session cookie in the headers
 //   /long           200 a long JSON list with one very wide line and a secret far down
+//   /openapi/<key>          an OpenAPI spec whose collection is pets-<key>; version 1 until switched
+//   /openapi/<key>/v2       switches that spec to version 2: a changed body and one more request
+//   /openapi-private/<key>  the same spec, only with Authorization: Bearer e2e-token
 import { createServer } from 'node:http';
 
 const port = Number(process.argv[2] ?? 9872);
+
+const specVersions = new Map();
+
+function openApiSpec(key, version) {
+  const example = version === 2 ? 'Max' : 'Rex';
+  const owners =
+    version === 2
+      ? `  /owners:
+    get:
+      tags: [pets-${key}]
+      summary: List owners
+`
+      : '';
+  return `openapi: 3.0.3
+info: {title: Pets ${key}, version: "${version}"}
+servers: [{url: http://127.0.0.1:${port}}]
+paths:
+  /pets:
+    get:
+      tags: [pets-${key}]
+      summary: List pets
+    post:
+      tags: [pets-${key}]
+      summary: Add a pet
+      requestBody:
+        content:
+          application/json:
+            example: {name: ${example}}
+${owners}`;
+}
 
 createServer((req, res) => {
   const url = new URL(req.url ?? '/', 'http://stub');
@@ -19,6 +52,18 @@ createServer((req, res) => {
   };
 
   if (url.pathname === '/ok') return reply(200);
+  const spec = /^\/openapi(-private)?\/([\w-]+)(\/v2)?$/.exec(url.pathname);
+  if (spec) {
+    const [, isPrivate, key, switchTo2] = spec;
+    if (switchTo2) {
+      specVersions.set(key, 2);
+      return reply(200);
+    }
+    if (isPrivate && req.headers['authorization'] !== 'Bearer e2e-token') return reply(401);
+    res.writeHead(200, { 'content-type': 'application/yaml' });
+    res.end(openApiSpec(key, specVersions.get(key) ?? 1));
+    return;
+  }
   if (url.pathname === '/echo') {
     res.writeHead(200, { 'content-type': 'application/json' });
     res.end(JSON.stringify({ headers: req.headers, url: req.url }));

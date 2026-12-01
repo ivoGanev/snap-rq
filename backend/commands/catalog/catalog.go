@@ -13,7 +13,7 @@ import (
 	"snap-rq/backend/commands/favourites"
 	"snap-rq/backend/commands/groups"
 	"snap-rq/backend/commands/icons"
-	"snap-rq/backend/commands/openapi"
+	"snap-rq/backend/commands/importer"
 	"snap-rq/backend/commands/profiles"
 	"snap-rq/backend/commands/projects"
 	"snap-rq/backend/commands/requests"
@@ -150,8 +150,11 @@ var All = []commands.Factory{
 	curl.NewRender,
 	curl.NewCreate,
 
-	// openapi import/export
-	openapi.NewPreview,
-	openapi.NewImport,
-	openapi.NewExport,
+	// import and export (backend/importengine)
+	importer.NewPreview,
+	importer.NewApply,
+	importer.NewExport,
+	importer.NewListSources,
+	importer.NewUpdateSource,
+	importer.NewRemoveSource,
 }

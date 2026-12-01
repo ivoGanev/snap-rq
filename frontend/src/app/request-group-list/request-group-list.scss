@@ -219,3 +219,38 @@
 .group-list-scroll.is-drop-zone .state-message {
   color: var(--text);
 }
+
+.sync-badge {
+  flex: 0 0 auto;
+  min-width: 18px;
+  height: 18px;
+  margin-left: auto;
+  padding: 0 5px;
+  border: 0;
+  border-radius: 9px;
+  background: var(--accent);
+  color: var(--bg, #000);
+  font: inherit;
+  font-size: 0.7rem;
+  font-weight: 700;
+  line-height: 18px;
+  cursor: pointer;
+}
+
+.sync-badge--error {
+  background: #ef7b7b;
+}
+
+.sync-icon {
+  display: inline-flex;
+  flex: 0 0 auto;
+  width: 12px;
+  height: 12px;
+  margin-left: auto;
+  color: var(--muted);
+
+  svg {
+    width: 12px;
+    height: 12px;
+  }
+}
