@@ -1,10 +1,5 @@
-// Package importmap maps between the import engine's requests and what SnapRQ
-// stores in http_requests.
-//
-// SnapRQ has one form type (form-data) and no "no body" type, and doesn't
-// store auth or variables. So every catalog is put through this mapping
-// (Normalise) before it is compared with requests read back from the database;
-// otherwise every review would show differences SnapRQ can't keep.
+// Package importmap maps between the import engine's catalog and the
+// requests SnapRQ stores.
 package importmap
 
 import (

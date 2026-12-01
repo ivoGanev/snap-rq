@@ -1,8 +1,3 @@
-// How the review is built: the user's linked requests are put in the same
-// folders the spec has them in, so a request moved to another collection still
-// matches; the three-way compare runs; the result is grouped by collection for
-// the dialog.
-
 package importer
 
 import (

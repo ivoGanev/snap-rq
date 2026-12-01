@@ -1,8 +1,3 @@
-// How a request is flattened into fields for comparing ("url",
-// "header.authorization", "body.text"), and how picked fields are taken from
-// the spec's version of a request (Take). Header and form field names are
-// matched case-insensitively; repeated names get #2, #3.
-
 package catalog
 
 import (

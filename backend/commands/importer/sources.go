@@ -1,7 +1,3 @@
-// The saved-source commands: list (tokens are never returned), turn
-// keep-in-sync on or off, and unlink (the requests stay; their links are
-// cleared, so a later import from that place adds them as new).
-
 package importer
 
 import (

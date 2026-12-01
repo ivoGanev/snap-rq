@@ -1,11 +1,3 @@
-// import.preview reads the source (a file, folder or URL), turns it into
-// requests with the engine, and compares them with the last import and with
-// the user's linked requests. It returns the requests it read, which
-// import.apply gets back unchanged, and the review. It changes nothing.
-//
-// It is read-only, so the runner gives it no writer lock while it downloads. A
-// path or URL imported from before is matched to that saved source.
-
 package importer
 
 import (

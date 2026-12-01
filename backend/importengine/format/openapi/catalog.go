@@ -1,9 +1,3 @@
-// Operations to requests and back. Importing: one collection per first tag (or
-// the spec's title); URL = first server + path, with {id} written as {{id}};
-// query and header parameters become {{variables}}; the body comes from the
-// example. Exporting: folder names become tags, and a request that repeats
-// another's method and path is left out with a warning.
-
 package openapi
 
 import (

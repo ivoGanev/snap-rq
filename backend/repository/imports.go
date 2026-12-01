@@ -1,7 +1,3 @@
-// Reads for imports: saved sources (the token is opened only when asked for
-// with Decrypt), the requests linked to a source, and a project's requests
-// with their collection and group, for export.
-
 package repository
 
 import (
