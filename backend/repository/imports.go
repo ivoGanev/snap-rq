@@ -76,7 +76,7 @@ func (r Imports) Source(id int64, sec Secrets) (ImportSource, error) {
 	if err != nil {
 		return ImportSource{}, err
 	}
-	if sec == Decrypt && token != "" && s.Config.Auth != nil {
+	if sec == Decrypt && token != "" {
 		plain, err := secrets.Default().Decrypt(r.q, token)
 		if err != nil {
 			return ImportSource{}, fmt.Errorf("opening the source's token: %w", err)
@@ -119,9 +119,6 @@ func scanImportSource(row scanner) (ImportSource, string, error) {
 
 // LinkedRequests are the requests imported from a source.
 func (r Imports) LinkedRequests(sourceID int64) ([]ImportedRequest, error) {
-	if sourceID == 0 {
-		return nil, nil
-	}
 	return r.requests(`hr.import_source_id = ?`, sourceID)
 }
 
@@ -159,7 +156,7 @@ func (r Imports) SourceCollections(sourceID int64) ([]int64, error) {
 		return nil, err
 	}
 	defer rows.Close()
-	var out []int64
+	out := []int64{}
 	for rows.Next() {
 		var id int64
 		if err := rows.Scan(&id); err != nil {

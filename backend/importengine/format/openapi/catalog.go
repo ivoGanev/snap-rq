@@ -138,7 +138,7 @@ var reservedHeaders = map[string]bool{"content-type": true, "accept": true, "aut
 // path another request already has, is left out with a warning.
 func fromCatalog(c *catalog.Catalog) (*api.API, []format.Warning) {
 	a := &api.API{Title: c.Title}
-	var warnings []format.Warning
+	warnings := []format.Warning{}
 	seen := map[api.OperationID]bool{}
 	origins := map[string]int{}
 

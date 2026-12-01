@@ -57,7 +57,7 @@ func Decode(docs source.Documents) (*api.API, []format.Warning, error) {
 	sort.Strings(names)
 
 	merged := &api.API{}
-	var warnings []format.Warning
+	warnings := []format.Warning{}
 	for _, name := range names {
 		a, err := decodeOne(docs[name])
 		if err != nil {

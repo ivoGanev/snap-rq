@@ -177,7 +177,5 @@ func (w *Watcher) forget(sourceID int64) {
 }
 
 func (w *Watcher) publish() {
-	if w.emit != nil {
-		w.emit(Event, w.Statuses())
-	}
+	w.emit(Event, w.Statuses())
 }

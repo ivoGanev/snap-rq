@@ -3,7 +3,6 @@ package importer
 import (
 	"database/sql"
 	"encoding/json"
-	"errors"
 	"time"
 
 	"snap-rq/backend/commands"
@@ -38,9 +37,6 @@ func (c ListSources) Run(raw json.RawMessage) (any, error) {
 	if err := json.Unmarshal(raw, &in); err != nil {
 		return nil, err
 	}
-	if in.ProjectID == 0 {
-		return nil, errors.New("project_id is required")
-	}
 	imports := repository.NewImports(c.tx)
 	sources, err := imports.Sources(in.ProjectID)
 	if err != nil {
@@ -51,9 +47,6 @@ func (c ListSources) Run(raw json.RawMessage) (any, error) {
 		cols, err := imports.SourceCollections(s.ID)
 		if err != nil {
 			return nil, err
-		}
-		if cols == nil {
-			cols = []int64{}
 		}
 		out = append(out, SourceInfo{
 			ID: s.ID, Format: s.Format, Kind: s.Config.Kind, Location: s.Config.Location(),
@@ -75,23 +68,16 @@ func (UpdateSource) Info() commands.Info {
 func (c UpdateSource) Run(raw json.RawMessage) (any, error) {
 	var in struct {
 		SourceID int64 `json:"source_id"`
-		AutoSync *bool `json:"auto_sync"`
+		AutoSync bool  `json:"auto_sync"`
 	}
 	if err := json.Unmarshal(raw, &in); err != nil {
 		return nil, err
 	}
-	if in.SourceID == 0 || in.AutoSync == nil {
-		return nil, errors.New("source_id and auto_sync are required")
-	}
-	res, err := c.tx.Exec(`UPDATE import_sources SET auto_sync = ?, updated_at = ? WHERE id = ?`,
-		*in.AutoSync, time.Now().Unix(), in.SourceID)
-	if err != nil {
+	if _, err := c.tx.Exec(`UPDATE import_sources SET auto_sync = ?, updated_at = ? WHERE id = ?`,
+		in.AutoSync, time.Now().Unix(), in.SourceID); err != nil {
 		return nil, err
 	}
-	if n, _ := res.RowsAffected(); n == 0 {
-		return nil, errors.New("import source not found")
-	}
-	return map[string]any{"source_id": in.SourceID, "auto_sync": *in.AutoSync}, nil
+	return map[string]any{"source_id": in.SourceID, "auto_sync": in.AutoSync}, nil
 }
 
 // RemoveSource forgets a source: its requests stay, unlinked.
@@ -109,9 +95,6 @@ func (c RemoveSource) Run(raw json.RawMessage) (any, error) {
 	}
 	if err := json.Unmarshal(raw, &in); err != nil {
 		return nil, err
-	}
-	if in.SourceID == 0 {
-		return nil, errors.New("source_id is required")
 	}
 	if _, err := c.tx.Exec(`UPDATE http_requests SET import_source_id = NULL, import_item_id = NULL WHERE import_source_id = ?`, in.SourceID); err != nil {
 		return nil, err

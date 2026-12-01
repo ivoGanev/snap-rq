@@ -102,7 +102,7 @@ func folderAt(folders *[]catalog.Folder, path []string) *catalog.Folder {
 }
 
 func (c compared) review(sourceID int64, collectionNames map[string]bool) Review {
-	rev := Review{SourceID: sourceID}
+	rev := Review{SourceID: sourceID, Collections: []ReviewCollection{}}
 	at := map[string]int{}
 	for _, ch := range c.changes {
 		if ch.Kind != "request" || len(ch.Path) < 3 {
@@ -125,9 +125,6 @@ func (c compared) review(sourceID int64, collectionNames map[string]bool) Review
 		rev.Collections[i].Items = append(rev.Collections[i].Items, ReviewItem{
 			ItemID: string(id), Method: r.Method, Name: r.Name, URL: r.URL, Status: ch.Status, Fields: ch.Fields,
 		})
-	}
-	if rev.Collections == nil {
-		rev.Collections = []ReviewCollection{}
 	}
 	return rev
 }

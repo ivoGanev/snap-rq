@@ -57,12 +57,6 @@ func (c Apply) Run(raw json.RawMessage) (any, error) {
 	if err := json.Unmarshal(raw, &in); err != nil {
 		return nil, err
 	}
-	if in.ProjectID == 0 {
-		return nil, errors.New("project_id is required")
-	}
-	if in.Catalog == nil {
-		return nil, errors.New("catalog is required: run import.preview first")
-	}
 	imports := repository.NewImports(c.tx)
 	db := store{tx: c.tx}
 
@@ -109,10 +103,7 @@ func (c Apply) Run(raw json.RawMessage) (any, error) {
 		}
 		switch ch.Status {
 		case diff.Added:
-			r, folders, ok := cmp.theirs.Find(id)
-			if !ok {
-				continue
-			}
+			r, folders, _ := cmp.theirs.Find(id)
 			created, err := db.insert(in.ProjectID, sourceID, collections, folders, r)
 			if err != nil {
 				return nil, err
@@ -122,11 +113,8 @@ func (c Apply) Run(raw json.RawMessage) (any, error) {
 				res.CollectionsCreated++
 			}
 		case diff.Changed, diff.Conflict:
-			row, ok := cmp.linked[id]
-			theirs, _, found := cmp.theirs.Find(id)
-			if !ok || !found {
-				continue
-			}
+			row := cmp.linked[id]
+			theirs, _, _ := cmp.theirs.Find(id)
 			if len(fields) == 0 {
 				for _, f := range ch.Fields {
 					fields = append(fields, f.Field)
@@ -148,9 +136,9 @@ func (c Apply) BackupBefore(raw json.RawMessage) (commands.BackupNeed, bool, err
 	if err := json.Unmarshal(raw, &in); err != nil {
 		return commands.BackupNeed{}, false, err
 	}
-	title := "a collection"
-	if in.Catalog != nil && in.Catalog.Title != "" {
-		title = in.Catalog.Title
+	title := in.Catalog.Title
+	if title == "" {
+		title = "a collection"
 	}
 	return commands.BackupNeed{
 		Trigger: string(backup.TriggerOpenAPIImport),
@@ -173,9 +161,6 @@ func (s store) saveSource(projectID, sourceID int64, formatName string, cfg sour
 		return 0, err
 	}
 	now := time.Now().Unix()
-	if formatName == "" {
-		formatName = "openapi"
-	}
 	if sourceID == 0 {
 		token, err := s.encrypt(cfg)
 		if err != nil {

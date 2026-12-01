@@ -3,7 +3,6 @@ package importer
 import (
 	"database/sql"
 	"encoding/json"
-	"errors"
 	"fmt"
 	"os"
 	"strconv"
@@ -25,7 +24,7 @@ func (Export) Info() commands.Info {
 
 type exportInput struct {
 	ProjectID int64  `json:"project_id"`
-	Format    string `json:"format"`  // "openapi" when left out
+	Format    string `json:"format"`  // "openapi"
 	Version   string `json:"version"` // "3.0" or "3.1"
 	FilePath  string `json:"file_path"`
 	Title     string `json:"title"`
@@ -41,15 +40,6 @@ func (c Export) Run(raw json.RawMessage) (any, error) {
 	if err := json.Unmarshal(raw, &in); err != nil {
 		return nil, err
 	}
-	if in.ProjectID == 0 {
-		return nil, errors.New("project_id is required")
-	}
-	if in.FilePath == "" {
-		return nil, errors.New("file_path is required")
-	}
-	if in.Format == "" {
-		in.Format = "openapi"
-	}
 	cat, err := projectCatalog(repository.NewImports(c.tx), in.ProjectID, in.Title)
 	if err != nil {
 		return nil, err
@@ -60,9 +50,6 @@ func (c Export) Run(raw json.RawMessage) (any, error) {
 	}
 	if err := os.WriteFile(in.FilePath, append(data, '\n'), 0o644); err != nil {
 		return nil, fmt.Errorf("writing the file: %w", err)
-	}
-	if warnings == nil {
-		warnings = []format.Warning{}
 	}
 	return ExportResult{RequestsExported: cat.Count() - len(warnings), Warnings: warnings}, nil
 }

@@ -23,7 +23,7 @@ type Source interface {
 	Read(ctx context.Context) (Documents, error)
 }
 
-// A document larger than this is refused rather than read into memory.
+// A download larger than this is refused rather than read into memory.
 const MaxBytes = 20 << 20
 
 // Local is a file, or the .yaml, .yml and .json files at the top level of a
@@ -57,7 +57,7 @@ func (l Local) Read(context.Context) (Documents, error) {
 	}
 	docs := make(Documents, len(paths))
 	for _, p := range paths {
-		data, err := readFile(p)
+		data, err := os.ReadFile(p)
 		if err != nil {
 			return nil, err
 		}
@@ -66,23 +66,7 @@ func (l Local) Read(context.Context) (Documents, error) {
 	return docs, nil
 }
 
-func readFile(p string) ([]byte, error) {
-	f, err := os.Open(p)
-	if err != nil {
-		return nil, err
-	}
-	defer f.Close()
-	data, err := io.ReadAll(io.LimitReader(f, MaxBytes+1))
-	if err != nil {
-		return nil, err
-	}
-	if len(data) > MaxBytes {
-		return nil, fmt.Errorf("%s is larger than %d MB", filepath.Base(p), MaxBytes>>20)
-	}
-	return data, nil
-}
-
-var defaultClient = &http.Client{Timeout: 30 * time.Second}
+var client = &http.Client{Timeout: 30 * time.Second}
 
 // Remote is a document at a URL. Header and Value authenticate a private one,
 // such as "Authorization" and "Bearer …"; the caller resolves Value from the vault.
@@ -90,7 +74,6 @@ type Remote struct {
 	URL    string
 	Header string
 	Value  string
-	Client *http.Client
 }
 
 func (r Remote) Read(ctx context.Context) (Documents, error) {
@@ -100,10 +83,6 @@ func (r Remote) Read(ctx context.Context) (Documents, error) {
 	}
 	if r.Header != "" {
 		req.Header.Set(r.Header, r.Value)
-	}
-	client := r.Client
-	if client == nil {
-		client = defaultClient
 	}
 	resp, err := client.Do(req)
 	if err != nil {

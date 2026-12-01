@@ -1,9 +1,7 @@
 package source
 
 import (
-	"errors"
 	"fmt"
-	"net/url"
 	"strings"
 )
 
@@ -27,20 +25,10 @@ type AuthConfig struct {
 func (c Config) Open() (Source, error) {
 	switch c.Kind {
 	case "file", "folder":
-		if strings.TrimSpace(c.Path) == "" {
-			return nil, fmt.Errorf("a %s source needs a path", c.Kind)
-		}
 		return Local{Path: c.Path}, nil
 	case "url":
-		u, err := url.Parse(c.URL)
-		if err != nil || (u.Scheme != "http" && u.Scheme != "https") || u.Host == "" {
-			return nil, errors.New("a URL source needs an http or https address")
-		}
 		r := Remote{URL: c.URL}
 		if c.Auth != nil {
-			if strings.TrimSpace(c.Auth.Header) == "" {
-				return nil, errors.New("a URL source's auth needs a header name")
-			}
 			r.Header = c.Auth.Header
 			r.Value = strings.TrimSpace(c.Auth.Scheme + " " + c.Auth.Token)
 		}

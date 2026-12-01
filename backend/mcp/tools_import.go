@@ -1,7 +1,6 @@
 package mcp
 
 import (
-	"errors"
 	"fmt"
 	"os"
 
@@ -46,7 +45,7 @@ type sourceIDInput struct {
 
 type autoSyncInput struct {
 	SourceID int64 `json:"source_id" jsonschema:"id of the import source"`
-	AutoSync *bool `json:"auto_sync" jsonschema:"true to keep checking the source for changes"`
+	AutoSync bool  `json:"auto_sync" jsonschema:"true to keep checking the source for changes"`
 }
 
 func init() {
@@ -92,24 +91,14 @@ type mcpPreview struct {
 }
 
 func (s *Server) preview(projectID, sourceID int64, cfg *source.Config) (importer.PreviewResult, error) {
-	if cfg == nil && sourceID == 0 {
-		return importer.PreviewResult{}, errors.New("path or source_id is required")
-	}
 	out, err := s.run("import.preview", map[string]any{"project_id": projectID, "source_id": sourceID, "source": cfg})
 	if err != nil {
 		return importer.PreviewResult{}, err
 	}
-	prev, ok := out.(importer.PreviewResult)
-	if !ok {
-		return importer.PreviewResult{}, errors.New("unexpected preview result")
-	}
-	return prev, nil
+	return out.(importer.PreviewResult), nil
 }
 
 func (s *Server) apply(projectID, sourceID int64, cfg *source.Config, prev importer.PreviewResult, picks *[]importPickInput, autoSync *bool) (any, error) {
-	if sourceID == 0 {
-		sourceID = prev.Review.SourceID
-	}
 	return s.run("import.apply", map[string]any{
 		"project_id": projectID,
 		"catalog":    prev.Catalog,

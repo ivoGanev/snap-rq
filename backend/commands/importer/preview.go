@@ -41,9 +41,6 @@ func (c Preview) Run(raw json.RawMessage) (any, error) {
 	if err := json.Unmarshal(raw, &in); err != nil {
 		return nil, err
 	}
-	if in.ProjectID == 0 {
-		return nil, errors.New("project_id is required")
-	}
 	imports := repository.NewImports(c.tx)
 	cfg, sourceID, err := resolveSource(imports, in.ProjectID, in.Source, in.SourceID)
 	if err != nil {
@@ -72,9 +69,6 @@ func (c Preview) Run(raw json.RawMessage) (any, error) {
 	exists := map[string]bool{}
 	for name := range names {
 		exists[name] = true
-	}
-	if warnings == nil {
-		warnings = []format.Warning{}
 	}
 	return PreviewResult{
 		Catalog:  incoming,
@@ -105,9 +99,6 @@ func resolveSource(imports repository.Imports, projectID int64, cfg *source.Conf
 	saved, err := imports.Source(sourceID, repository.Decrypt)
 	if err != nil {
 		return source.Config{}, 0, err
-	}
-	if saved.ProjectID != projectID {
-		return source.Config{}, 0, errors.New("the import source belongs to another project")
 	}
 	if cfg != nil && cfg.Auth != nil && cfg.Auth.Token != "" {
 		return *cfg, sourceID, nil
