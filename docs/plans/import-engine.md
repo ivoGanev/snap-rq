@@ -148,7 +148,7 @@ classDiagram
     class Engine {
         +Formats Registry
         +Read(ctx, Source) Catalog, Warnings, error
-        +Write(Catalog, format, version) bytes, error
+        +Write(Catalog, format, version) bytes, Warnings, error
         +Diff(before, after Diffable) Changes
     }
 
@@ -181,7 +181,7 @@ classDiagram
         +Name() string
         +Detect(Documents) bool
         +Read(Documents) Catalog, Warnings, error
-        +Write(Catalog, version) bytes, error
+        +Write(Catalog, version) bytes, Warnings, error
     }
     class Registry {
         +Read(Documents) Catalog, Warnings, error
@@ -289,7 +289,7 @@ classDiagram
     class OpenAPIFormat {
         +Detect(Documents) bool
         +Read(Documents) Catalog, Warnings, error
-        +Write(Catalog, version) bytes, error
+        +Write(Catalog, version) bytes, Warnings, error
         -decoders VersionDecoder[]
     }
     class VersionDecoder {
@@ -398,7 +398,7 @@ classDiagram
     }
     class Engine {
         +Read(ctx, Source) Catalog, Warnings, error
-        +Write(Catalog, format, version) bytes, error
+        +Write(Catalog, format, version) bytes, Warnings, error
     }
     class Watcher {
         -db DB
@@ -481,7 +481,7 @@ type Format interface {
 	Name() string // "openapi", "postman"
 	Detect(docs source.Documents) bool
 	Read(docs source.Documents) (*catalog.Catalog, []Warning, error)
-	Write(c *catalog.Catalog, version string) ([]byte, error) // ErrUnsupported if read-only
+	Write(c *catalog.Catalog, version string) ([]byte, []Warning, error) // ErrUnsupported if read-only
 }
 
 // Registry is ordered; the first format whose Detect matches reads.
@@ -656,8 +656,10 @@ func (f Format) Read(docs source.Documents) (*catalog.Catalog, []format.Warning,
 	return toCatalog(spec), warnings, nil
 }
 
-func (f Format) Write(c *catalog.Catalog, version string) ([]byte, error) {
-	return v3.Encode(fromCatalog(c), version)
+func (f Format) Write(c *catalog.Catalog, version string) ([]byte, []format.Warning, error) {
+	spec, warnings := fromCatalog(c) // skipped requests: same method and path, or a method OpenAPI can't describe
+	data, err := v3.Encode(spec, version)
+	return data, warnings, err
 }
 ```
 
@@ -685,15 +687,17 @@ type API struct {
 }
 
 type Operation struct {
-	ID         OperationID // "GET /users/{id}"
-	Method     string
-	Path       string
-	Summary    string
-	Tags       []string
-	Parameters []Parameter
-	Body       *Body
-	Security   []string
-	Deprecated bool
+	ID            OperationID // "GET /users/{id}"
+	Method        string
+	Path          string
+	OperationName string // the spec's operationId
+	Summary       string
+	Tags          []string
+	Parameters    []Parameter
+	Body          *Body
+	Security      []string
+	Servers       []Server // the operation's, its path's, or the spec's: specs merged from a folder keep their own
+	Deprecated    bool
 }
 
 type OperationID string
@@ -740,10 +744,10 @@ func (e *Engine) Read(ctx context.Context, src source.Source) (*catalog.Catalog,
 	return e.Formats.Read(docs)
 }
 
-func (e *Engine) Write(c *catalog.Catalog, formatName, version string) ([]byte, error) {
+func (e *Engine) Write(c *catalog.Catalog, formatName, version string) ([]byte, []format.Warning, error) {
 	f, ok := e.Formats.Lookup(formatName)
 	if !ok {
-		return nil, fmt.Errorf("unknown format %q", formatName)
+		return nil, nil, fmt.Errorf("unknown format %q", formatName)
 	}
 	return f.Write(c, version)
 }
@@ -955,14 +959,14 @@ func (c Export) Run(raw json.RawMessage) (any, error) {
 	if err != nil {
 		return nil, err
 	}
-	data, err := engine.Write(cat, in.Format, in.Version)
+	data, warnings, err := engine.Write(cat, in.Format, in.Version)
 	if err != nil {
 		return nil, err
 	}
 	if err := os.WriteFile(in.FilePath, data, 0o644); err != nil {
 		return nil, fmt.Errorf("writing the file: %w", err)
 	}
-	return ExportResult{Requests: cat.Count()}, nil
+	return ExportResult{Requests: cat.Count(), Warnings: warnings}, nil
 }
 ```
 
