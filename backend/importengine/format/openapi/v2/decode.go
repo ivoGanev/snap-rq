@@ -1,5 +1,7 @@
-// Package v2 reads Swagger / OpenAPI 2.0 documents into the model. 2.0 is
-// read-only: exports are written as OpenAPI 3.
+// Package v2 reads Swagger / OpenAPI 2.0 into the same model as OpenAPI 3:
+// host + basePath + the first scheme become the server, an "in: body"
+// parameter becomes the body, and formData parameters become form fields. 2.0
+// is read-only: exports are written as OpenAPI 3.
 package v2
 
 import (

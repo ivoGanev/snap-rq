@@ -1,3 +1,12 @@
+// import.apply, step by step: find or create the source; compare again (the
+// project may have changed since the preview); save the source and the
+// snapshot, so unticked changes are dismissed until the spec changes them
+// again; then for each ticked request, add it (creating its collection if
+// needed) or take the changed fields into the user's request. Removed requests
+// are never deleted.
+//
+// A backup is taken first; it can't be undone.
+
 package importer
 
 import (

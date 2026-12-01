@@ -1,6 +1,10 @@
-// Package importsync checks auto-sync import sources in the background and
-// tells the window when one has changed. It reads through the repository and
-// the import engine; it never runs a command.
+// Package importsync checks sources with keep-in-sync on, in the background:
+// local ones every 30 s, URLs every 5 min.
+//
+// Each check reads the source, compares it with the snapshot of the last
+// import, and sends every source's status to the window ("import:sync"), which
+// shows the badge on the source's collections. It reads through the repository
+// and the import engine; it never runs a command and never changes anything.
 package importsync
 
 import (

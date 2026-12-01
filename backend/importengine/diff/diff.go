@@ -1,5 +1,10 @@
-// Package diff compares trees of nodes. It knows nothing about requests,
-// specs or formats: a model describes itself as a Node and gets compared.
+// Package diff compares trees of nodes. It knows nothing about requests, specs
+// or formats: a model describes itself as a tree of Nodes (an ID, a label,
+// flat fields, children) and gets compared.
+//
+// Matching is by ID, never by position or name. Two compares two versions;
+// Three is the sync review (base, theirs, mine); Lines is the line diff shown
+// for multi-line values such as bodies.
 package diff
 
 import (

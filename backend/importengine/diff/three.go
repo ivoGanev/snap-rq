@@ -1,3 +1,13 @@
+// Three-way compare for sync. For each request, matched by ID, it looks at
+// three versions: base (the spec at the last import), theirs (the spec now)
+// and mine (the request in SnapRQ).
+//
+// Per field: if the spec didn't change it, there is nothing to do; if only the
+// spec changed it, it is a change to take; if both changed it differently, it
+// is a conflict. A request only in the spec is added; one the spec dropped is
+// removed (shown, never deleted); one the user deleted stays deleted unless
+// the spec changed it since.
+
 package diff
 
 // Three compares base with theirs and with mine: what changed upstream

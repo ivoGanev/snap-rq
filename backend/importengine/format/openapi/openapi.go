@@ -1,5 +1,10 @@
-// Package openapi is the OpenAPI format: it reads Swagger 2.0 and OpenAPI
-// 3.0 / 3.1, and writes OpenAPI 3.0 / 3.1.
+// Package openapi is the OpenAPI format. It reads Swagger 2.0 and OpenAPI 3.0
+// and 3.1, and writes OpenAPI 3.0 and 3.1.
+//
+// Reading looks only at the top-level "swagger" or "openapi" field to pick the
+// reader (v2 or v3), reads each file into one API model, merges several files
+// (a folder), and turns the operations into requests (catalog.go). Writing
+// goes the other way and always produces OpenAPI 3.
 package openapi
 
 import (
