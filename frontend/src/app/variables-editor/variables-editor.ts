@@ -47,6 +47,12 @@ export class VariablesEditor {
 
   readonly sortColumn = signal<SortColumn | null>(null);
   readonly sortDirection = signal<SortDirection>('asc');
+  /**
+   * Row order as it was when a column header was clicked, by variable id.
+   * Rows only move when the user sorts: renaming or reloading a row while it
+   * is being typed into would move it, and the move takes its focus away.
+   */
+  private readonly sortedIds = signal<readonly number[] | null>(null);
 
   readonly newEnvironmentInputOpen = signal(false);
   readonly newEnvironmentName = signal('');
@@ -70,23 +76,26 @@ export class VariablesEditor {
   readonly deleteConfirmOpen = signal(false);
   readonly environmentPendingDelete = signal<Environment | null>(null);
 
+  /** The variables in creation order, or in the order the last sort left them; variables added since come last. */
   readonly sortedVariables = computed<EnvironmentVariable[]>(() => {
-    const vars = [...this.variables()];
-    const column = this.sortColumn();
-    if (!column) return vars;
-
-    const direction = this.sortDirection() === 'asc' ? 1 : -1;
-    return vars.sort((a, b) => a[column].localeCompare(b[column]) * direction);
+    const vars = this.variables();
+    const ids = this.sortedIds();
+    if (!ids) return vars;
+    const position = new Map(ids.map((id, i) => [id, i]));
+    const at = (v: EnvironmentVariable) => position.get(v.id) ?? ids.length;
+    return [...vars].sort((a, b) => at(a) - at(b));
   });
 
   constructor() {
     void this.secretsApi.refresh();
 
-    // Switching environment hides every revealed secret again.
+    // Another environment starts fresh: secrets hidden again, no typed names, no sort.
     effect(() => {
       this.state.selectedEnvironment();
       this.revealed.set(new Map());
       this.invalidKeys.set(new Map());
+      this.sortColumn.set(null);
+      this.sortedIds.set(null);
     });
   }
 
@@ -107,6 +116,9 @@ export class VariablesEditor {
       this.sortColumn.set(column);
       this.sortDirection.set('asc');
     }
+    const direction = this.sortDirection() === 'asc' ? 1 : -1;
+    const sorted = [...this.variables()].sort((a, b) => a[column].localeCompare(b[column]) * direction);
+    this.sortedIds.set(sorted.map((v) => v.id));
   }
 
   sortIndicator(column: SortColumn): '' | 'asc' | 'desc' {

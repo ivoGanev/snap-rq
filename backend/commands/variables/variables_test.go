@@ -4,6 +4,7 @@ import (
 	"database/sql"
 	"encoding/json"
 	"path/filepath"
+	"reflect"
 	"strings"
 	"testing"
 
@@ -256,5 +257,21 @@ func TestAnExistingInvalidNameKeepsItsValueEditable(t *testing.T) {
 	f.run("variable.update", map[string]any{"id": id, "key": "old name", "value": "y"})
 	if value, _ := f.stored(id); value != "y" {
 		t.Errorf("stored %q, want the edited value", value)
+	}
+}
+
+// The editor adds a new variable at the end; a list that sorted by name would
+// move an unnamed one to the top while it is being typed into.
+func TestListKeepsCreationOrder(t *testing.T) {
+	f := newFixture(t)
+	for _, key := range []string{"zeta", "", "alpha"} {
+		f.run("variable.create", map[string]any{"environment_id": f.envID, "key": key, "value": ""})
+	}
+	var keys []string
+	for _, v := range f.run("variable.list", map[string]any{"environment_id": f.envID}).([]models.EnvironmentVariable) {
+		keys = append(keys, v.Key)
+	}
+	if want := []string{"zeta", "", "alpha"}; !reflect.DeepEqual(keys, want) {
+		t.Errorf("listed %q, want creation order %q", keys, want)
 	}
 }

@@ -26,9 +26,11 @@ func (c List) Run(input json.RawMessage) (any, error) {
 	if err := json.Unmarshal(input, &in); err != nil {
 		return nil, err
 	}
+	// Creation order: the editor adds a new variable at the end, so a reload
+	// that sorted by name would move the row being typed into.
 	rows, err := c.tx.Query(
 		`SELECT id, environment_id, key, value, secret FROM environment_variables
-		 WHERE environment_id = ? ORDER BY key`, in.EnvironmentID)
+		 WHERE environment_id = ? ORDER BY id`, in.EnvironmentID)
 	if err != nil {
 		return nil, err
 	}

@@ -78,7 +78,6 @@ export function variableChipTests(): void {
     await page.locator('.variable-add-button').click();
     await expect(keys).toHaveCount(2);
 
-    // The new row's place in the list can change once it loads, so it's found by its state.
     await page.locator('.variables-cell--key input:placeholder-shown').fill('a b');
     const invalid = page.locator('.variables-cell--key input.is-invalid');
     await expect(invalid).toHaveValue('a b');
@@ -114,6 +113,33 @@ export function variableChipTests(): void {
     await page.locator('.variables-cell--key input.is-invalid').fill(free);
     await expect(page.locator('.variables-key-error')).toHaveCount(0);
     await expect.poll(() => named(free)).toBe(1);
+  });
+
+  test('variables only change order when a column header is clicked', async ({ page }) => {
+    await openApp(page);
+    await seed(page);
+    await page.getByRole('button', { name: 'Edit environment variables' }).click();
+    const keys = page.locator('.variables-cell--key input');
+    const order = () => keys.evaluateAll((inputs) => inputs.map((i) => (i as HTMLInputElement).value));
+
+    await page.locator('.variable-add-button').click();
+    await expect(keys).toHaveCount(2);
+    await keys.nth(1).fill('zeta');
+    await expect.poll(order).toEqual([NAME, 'zeta']);
+
+    // Sorted by name, then renamed: the row stays where the sort put it.
+    await page.locator('.variables-header--key').click();
+    await keys.nth(1).fill('alpha');
+    await expect.poll(order).toEqual([NAME, 'alpha']);
+
+    // A new variable goes at the end, also while sorted.
+    await page.locator('.variable-add-button').click();
+    await expect.poll(order).toEqual([NAME, 'alpha', '']);
+
+    // Clicking the header sorts again, with the new names.
+    await page.locator('.variables-header--key').click();
+    await page.locator('.variables-header--key').click();
+    await expect.poll(order).toEqual(['', 'alpha', NAME]);
   });
 
 }
