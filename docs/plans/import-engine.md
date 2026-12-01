@@ -17,13 +17,18 @@ Replaces the current OpenAPI import and export, and supersedes the `rnd/openapi-
 
 ## Principles
 
-- **The engine is self-contained.** `backend/importengine/...` imports only the standard
-  library and the parsers it needs (kin-openapi inside the OpenAPI format). It knows nothing
-  about the database, commands, the runner, MCP or the UI, so there is no cycle.
-- **Commands do database work only.** Each runs in a transaction; writes hold the writer lock.
-  No network, no file reads or writes, no parsing inside a command.
-- **One service does everything else:** reads sources, resolves secrets, runs the engine,
-  writes export files. The UI, the MCP tools and the sync watcher all go through it.
+- **The engine is a self-contained library.** `backend/importengine/...` imports only the
+  standard library and the parsers it needs (kin-openapi inside the OpenAPI format). It knows
+  nothing about the database, commands, the runner, MCP or the UI, so there is no cycle.
+- **Entry points call commands; nothing else does.** The frontend runs commands through
+  `CommandService`, MCP through its tool catalog. Both go through the runner. No service sits
+  above the commands, and background work never runs a command.
+- **Commands use libraries for their work:** the engine for sources, formats and diffs,
+  `backend/repository` for database reads, and a small `store` for their writes.
+- **Read-only commands may read files and URLs.** The runner runs them without the writer lock,
+  so a slow download blocks nothing, the same way `request.send` makes HTTP calls today.
+- **The sync watcher is background work**, not an entry point: it uses the engine and the
+  repository directly and tells the frontend by event.
 - **Formats produce a neutral catalog.** Review, sync, snapshots and links work on the catalog
   and are written once for every format.
 - **The diff knows nothing about requests.** It compares trees of nodes with IDs and fields.
@@ -46,12 +51,16 @@ flowchart TB
     end
 
     subgraph backend["Backend: Go"]
-        subgraph app["App: backend/services, backend/commands, backend/mcp"]
-            S["ImportService<br/>bound to the frontend"]
-            W[SyncWatcher]
+        subgraph entry["Entry points"]
+            CS["CommandService<br/>bound to the frontend"]
             M[MCP server tools]
+        end
+
+        subgraph app["App"]
             RUN[Command runner]
-            C["Commands: import.*, export.catalog<br/>database only"]
+            C["Commands<br/>import.preview, import.apply,<br/>import.export, import.source.*"]
+            W["SyncWatcher<br/>background"]
+            REPO["repository<br/>database reads"]
             DB[(SQLite)]
         end
 
@@ -66,22 +75,25 @@ flowchart TB
         end
     end
 
-    ID -- "binding call" --> S
-    RD -- "binding call" --> S
-    SB -- "binding call" --> S
-    EX -- "binding call" --> S
-    W -- "event: changes / error" --> SB
-
+    ID -- "command via binding" --> CS
+    RD -- "command via binding" --> CS
+    SB -- "command via binding" --> CS
+    EX -- "command via binding" --> CS
     AI -- "MCP protocol" --> M
-    M --> S
-    W --> S
 
-    S --> E
-    S -- "runner.Run" --> RUN
+    CS --> RUN
+    M --> RUN
     RUN --> C
-    C --> DB
-    C --> CAT
-    C --> D
+
+    C --> E
+    C --> REPO
+    C -- "writes (store)" --> DB
+    C -- "export file" --> FS
+    REPO --> DB
+
+    W --> E
+    W --> REPO
+    W -- "event: changes / error" --> SB
 
     E --> SRC
     E --> REG
@@ -94,17 +106,16 @@ flowchart TB
 
     SRC -- read --> FS
     SRC -- "HTTP GET" --> NET
-    S -- "export file" --> FS
 ```
 
-- **The frontend only talks to `ImportService`**, through Wails bindings, and only listens for
-  the watcher's events. It never runs import commands itself.
-- **Only commands touch SQLite**, through the runner. The service, the watcher and the MCP tools
-  reach the database through the service and the runner.
-- **Only the engine's `source` reads files and URLs**; the service writes export files.
+- **The frontend and MCP only run commands**; the frontend also listens for the watcher's
+  events. Both reach the commands through the runner, never past it.
+- **Commands depend on libraries, never the other way round:** the engine and the repository
+  know nothing about commands.
+- **The watcher never runs a command.** It reads through the repository, checks with the
+  engine, and sends an event; the review the user opens from the badge is a command again.
 - **Engine dependencies only point down:** `diff` imports nothing, `catalog` imports `diff`,
-  formats import `catalog`, the facade imports formats and `source`. The app imports the
-  engine, never the other way round.
+  formats import `catalog`, the facade imports formats and `source`.
 
 ## Packages
 
@@ -120,8 +131,10 @@ backend/importengine/format/openapi/v2/    Swagger 2.0 decode
 backend/importengine/format/openapi/v3/    OpenAPI 3.0 / 3.1 decode and encode
 backend/importengine/format/postman/   (later)
 
-backend/commands/importer/             commands: database only
-backend/services/importer/             ImportService, SyncWatcher (app side)
+backend/commands/importer/             import.preview, import.apply, import.export, import.source.*; store
+backend/repository/imports.go          ImportSources, ImportSource, Snapshot, LinkedCatalog, ProjectCatalog
+backend/importsync/                    Watcher: background checks, events
+backend/mcp/tools_import.go            the MCP tools: checks, then commands
 ```
 
 ## Class diagrams
@@ -332,56 +345,83 @@ spec-to-spec diff ("what changed between these two specs") for free.
 ```mermaid
 classDiagram
     direction LR
-    class ImportService {
-        -engine Engine
-        -run RunnerFunc
-        -specs PreviewCache
-        +Preview(ctx, projectID, SourceInput) PreviewResult
-        +Import(projectID, token, picks, autoSync) ImportResult
-        +Export(projectID, format, version, path) ExportResult
-        -open(SourceInput) Source, sourceID
+
+    class CommandService {
+        +Execute(name, input) result
     }
-    class SyncWatcher {
-        -svc ImportService
-        +Run(ctx)
-        -checkOne(ctx, SavedSource)
+    class MCPTools {
+        +previewImport(s, in)
+        +importCollection(s, in)
     }
+    class Runner {
+        +Run(name, input) result
+    }
+    CommandService --> Runner
+    MCPTools --> Runner
+
     class PreviewCommand {
         +Info() import.preview, ReadOnly
-        +Run(input) Review
+        +Run(input) PreviewResult
     }
     class ApplyCommand {
         +Info() import.apply
         +Run(input) ApplyResult
-        +BackupBefore(input)
+        +BackupBefore(input) BackupNeed
     }
-    class ExportCatalogCommand {
-        +Info() export.catalog, ReadOnly
+    class ExportCommand {
+        +Info() import.export, ReadOnly
+        +Run(input) ExportResult
     }
     class SourceCommands {
         import.source.list
-        import.source.get
         import.source.update
         import.source.remove
     }
+    Runner --> PreviewCommand
+    Runner --> ApplyCommand
+    Runner --> ExportCommand
+    Runner --> SourceCommands
+
     class store {
         -tx Tx
-        +linked(projectID, sourceID) Catalog
-        +snapshot(sourceID) Catalog
         +saveSource(projectID, Config) id
         +saveSnapshot(sourceID, Catalog)
         +apply(projectID, sourceID, plan) ApplyResult
     }
-    SyncWatcher --> ImportService
-    ImportService ..> PreviewCommand : runner
-    ImportService ..> ApplyCommand : runner
-    ImportService ..> ExportCatalogCommand : runner
-    ImportService ..> SourceCommands : runner
-    PreviewCommand --> store
+    class repository {
+        <<package>>
+        +ImportSources(q, projectID) SavedSource[]
+        +ImportSource(q, id, Secrets) SavedSource
+        +Snapshot(q, sourceID) Catalog
+        +LinkedCatalog(q, projectID, sourceID) Catalog
+        +ProjectCatalog(q, projectID) Catalog
+    }
+    class Engine {
+        +Read(ctx, Source) Catalog, Warnings, error
+        +Write(Catalog, format, version) bytes, error
+    }
+    class Watcher {
+        -db DB
+        -engine Engine
+        -emit func
+        +Run(ctx)
+        -checkOne(ctx, sourceID) Status
+    }
+
+    PreviewCommand --> Engine
+    PreviewCommand --> repository
+    ApplyCommand --> repository
     ApplyCommand --> store
-    ExportCatalogCommand --> store
+    ExportCommand --> Engine
+    ExportCommand --> repository
+    SourceCommands --> repository
     SourceCommands --> store
+    Watcher --> Engine
+    Watcher --> repository
 ```
+
+Arrows point from the user of a type to the type. Nothing points back at the runner or the
+commands except the two entry points, and the watcher has no arrow to either.
 
 ## Engine code
 
@@ -720,32 +760,53 @@ func (e *Engine) Write(c *catalog.Catalog, formatName, version string) ([]byte, 
 | the source | `http_requests.import_source_id` |
 | `Auth` | a header with a `{{variable}}` value; never a real token |
 
-## Commands: database only
+## Commands
 
-| Command | Input → output | Read-only | Backup |
+The commands are the only way in, for the frontend and for MCP. Each one runs in a
+transaction: read-only ones without the writer lock, write ones with it.
+
+| Command | Input → output | Kind | Notes |
 |---|---|---|---|
-| `import.preview` | `project_id`, `catalog`, `source_id?` → review (`[]diff.Change` grouped by collection) | yes | no |
-| `import.apply` | `project_id`, `catalog`, `source_id?`, `source?`, `picks?`, `auto_sync` → counts, `source_id` | no | yes |
-| `export.catalog` | `project_id` → the project's requests as a `Catalog` | yes | no |
-| `import.source.list` | `project_id` → sources: kind, location (redacted), `has_auth`, `auto_sync`, collections | yes | no |
-| `import.source.get` | `source_id` → config, snapshot, resolved auth value (**service only, never MCP**) | yes | no |
-| `import.source.update` | `source_id`, `auto_sync` and/or location or auth | no | no |
-| `import.source.remove` | `source_id` → clears links, deletes the source; requests stay | no | no |
+| `import.preview` | `project_id` + `source` or `source_id` → `catalog`, `warnings`, `review` | read-only | reads the source (file, folder or URL); three-way review for a saved source |
+| `import.apply` | `project_id`, `catalog`, `source_id?`, `source?`, `picks?`, `auto_sync` → counts, `source_id` | write | backup first; not undoable, like today's import |
+| `import.export` | `project_id`, `format`, `version`, `file_path` → counts | read-only | writes the file, like `response.save_to_file` |
+| `import.source.list` | `project_id` → sources: kind, location (redacted), `has_auth`, `auto_sync`, collections | read-only | |
+| `import.source.update` | `source_id`, `auto_sync` and/or location or auth | write | |
+| `import.source.remove` | `source_id` → clears links, deletes the source; requests stay | write | |
+
+`import.apply` takes the catalog `import.preview` returned, unchanged: what the user reviewed
+is what gets applied, and a URL is read once.
 
 ```go
-// Preview compares a catalog with the project. Read-only.
+package importer
+
+// One engine for the package; it holds no state besides its formats.
+var engine = importengine.New()
+```
+
+### `import.preview`
+
+```go
 type Preview struct{ tx *sql.Tx }
 
 func NewPreview(tx *sql.Tx) commands.Command { return &Preview{tx: tx} }
 
+// Read-only, so the runner gives it no writer lock: reading a URL here blocks
+// no other command, as with request.send.
 func (Preview) Info() commands.Info {
 	return commands.Info{FunctionID: "import.preview", Label: "Preview import", ReadOnly: true}
 }
 
 type previewInput struct {
-	ProjectID int64            `json:"project_id"`
-	Catalog   *catalog.Catalog `json:"catalog"`             // read by the service
-	SourceID  int64            `json:"source_id,omitempty"` // saved source: three-way review
+	ProjectID int64          `json:"project_id"`
+	Source    *source.Config `json:"source,omitempty"`    // a new source
+	SourceID  int64          `json:"source_id,omitempty"` // or a saved one: three-way review
+}
+
+type PreviewResult struct {
+	Catalog  *catalog.Catalog `json:"catalog"` // passed back to import.apply as it is
+	Warnings []format.Warning `json:"warnings"`
+	Review   Review           `json:"review"`
 }
 
 func (c Preview) Run(raw json.RawMessage) (any, error) {
@@ -753,22 +814,46 @@ func (c Preview) Run(raw json.RawMessage) (any, error) {
 	if err := json.Unmarshal(raw, &in); err != nil {
 		return nil, err
 	}
-	db := store{c.tx}
-	mine, err := db.linked(in.ProjectID, in.SourceID)
+	src, err := openSource(c.tx, in.Source, in.SourceID)
 	if err != nil {
 		return nil, err
 	}
-	base, err := db.snapshot(in.SourceID) // empty for a new source
+	incoming, warnings, err := engine.Read(context.Background(), src)
 	if err != nil {
 		return nil, err
 	}
-	return review(diff.Three(base.DiffTree(), in.Catalog.DiffTree(), mine.DiffTree())), nil
+	mine, err := repository.LinkedCatalog(c.tx, in.ProjectID, in.SourceID)
+	if err != nil {
+		return nil, err
+	}
+	base, err := repository.Snapshot(c.tx, in.SourceID) // empty for a new source
+	if err != nil {
+		return nil, err
+	}
+	changes := diff.Three(base.DiffTree(), incoming.DiffTree(), mine.DiffTree())
+	return PreviewResult{Catalog: incoming, Warnings: warnings, Review: review(changes)}, nil
+}
+
+// openSource turns a new source's config, or a saved source, into an engine
+// source. Secrets are resolved here and never leave the command.
+func openSource(q repository.Querier, cfg *source.Config, sourceID int64) (source.Source, error) {
+	if sourceID != 0 {
+		saved, err := repository.ImportSource(q, sourceID, repository.Decrypt)
+		if err != nil {
+			return nil, err
+		}
+		return saved.Config.Open(saved.Secret)
+	}
+	if cfg == nil {
+		return nil, errors.New("source or source_id is required")
+	}
+	return cfg.Open(func(name string) (string, error) { return repository.SecretValue(q, name) })
 }
 ```
 
+### `import.apply`
+
 ```go
-// Apply writes the picked items as requests and, with auto sync, saves the
-// source, the snapshot and the links.
 type Apply struct{ tx *sql.Tx }
 
 func NewApply(tx *sql.Tx) commands.Command { return &Apply{tx: tx} }
@@ -779,7 +864,7 @@ func (Apply) Info() commands.Info {
 
 type applyInput struct {
 	ProjectID int64            `json:"project_id"`
-	Catalog   *catalog.Catalog `json:"catalog"`
+	Catalog   *catalog.Catalog `json:"catalog"` // from import.preview
 	SourceID  int64            `json:"source_id,omitempty"`
 	Source    *source.Config   `json:"source,omitempty"` // saved when AutoSync
 	Picks     []Pick           `json:"picks,omitempty"`  // omitted: add every new item
@@ -796,12 +881,11 @@ func (c Apply) Run(raw json.RawMessage) (any, error) {
 	if err := json.Unmarshal(raw, &in); err != nil {
 		return nil, err
 	}
-	db := store{c.tx}
-	mine, err := db.linked(in.ProjectID, in.SourceID)
+	mine, err := repository.LinkedCatalog(c.tx, in.ProjectID, in.SourceID)
 	if err != nil {
 		return nil, err
 	}
-	base, err := db.snapshot(in.SourceID)
+	base, err := repository.Snapshot(c.tx, in.SourceID)
 	if err != nil {
 		return nil, err
 	}
@@ -811,6 +895,7 @@ func (c Apply) Run(raw json.RawMessage) (any, error) {
 	changes := diff.Three(base.DiffTree(), in.Catalog.DiffTree(), mine.DiffTree())
 	plan := planFrom(changes, in.Catalog, in.Picks)
 
+	db := store{c.tx}
 	sourceID := in.SourceID
 	if in.AutoSync && sourceID == 0 {
 		if sourceID, err = db.saveSource(in.ProjectID, *in.Source); err != nil {
@@ -843,16 +928,83 @@ func (c Apply) BackupBefore(raw json.RawMessage) (commands.BackupNeed, bool, err
 }
 ```
 
-`store` is a small type in the commands package that holds the SQL, so each `Run` reads as steps.
+### `import.export`
+
+```go
+type Export struct{ tx *sql.Tx }
+
+func NewExport(tx *sql.Tx) commands.Command { return &Export{tx: tx} }
+
+func (Export) Info() commands.Info {
+	return commands.Info{FunctionID: "import.export", Label: "Export", ReadOnly: true}
+}
+
+type exportInput struct {
+	ProjectID int64  `json:"project_id"`
+	Format    string `json:"format"`  // "openapi"
+	Version   string `json:"version"` // "3.0", "3.1"
+	FilePath  string `json:"file_path"`
+}
+
+func (c Export) Run(raw json.RawMessage) (any, error) {
+	var in exportInput
+	if err := json.Unmarshal(raw, &in); err != nil {
+		return nil, err
+	}
+	cat, err := repository.ProjectCatalog(c.tx, in.ProjectID)
+	if err != nil {
+		return nil, err
+	}
+	data, err := engine.Write(cat, in.Format, in.Version)
+	if err != nil {
+		return nil, err
+	}
+	if err := os.WriteFile(in.FilePath, data, 0o644); err != nil {
+		return nil, fmt.Errorf("writing the file: %w", err)
+	}
+	return ExportResult{Requests: cat.Count()}, nil
+}
+```
+
+### Reads in `repository`
+
+```go
+// SavedSource is an import source as stored, with its secret resolved when
+// asked for with Decrypt.
+type SavedSource struct {
+	ID       int64
+	Project  int64
+	Format   string
+	Config   source.Config
+	AutoSync bool
+	Snapshot *catalog.Catalog
+	Secret   func(name string) (string, error)
+}
+
+func ImportSources(q Querier, projectID int64) ([]SavedSource, error)
+func ImportSource(q Querier, id int64, secrets Secrets) (SavedSource, error)
+func Snapshot(q Querier, sourceID int64) (*catalog.Catalog, error)        // empty when sourceID is 0
+func LinkedCatalog(q Querier, projectID, sourceID int64) (*catalog.Catalog, error)
+func ProjectCatalog(q Querier, projectID int64) (*catalog.Catalog, error)
+func SecretValue(q Querier, name string) (string, error)
+```
+
+`repository` already reads models for commands (`requests.go`, `environments.go`); these join
+them. It imports `catalog` and `source` from the engine, which import nothing from the app.
 
 ### Command input and output
 
 ```jsonc
-// import.preview (built by the service from what the user chose)
-{ "project_id": 1, "source_id": 4, "catalog": { "title": "Pets API", "folders": [ … ] } }
+// import.preview, new source
+{ "project_id": 1, "source": { "kind": "folder", "path": "/specs" } }
 
-// review
-{ "collections": [
+// import.preview, saved source
+{ "project_id": 1, "source_id": 4 }
+
+// result
+{ "catalog": { "title": "Pets API", "folders": [ … ] },
+  "warnings": [{ "document": "notes.json", "message": "not an OpenAPI or Swagger document" }],
+  "review": { "collections": [
     { "name": "pets", "exists": true,
       "items": [
         { "item_id": "GET /pets", "status": "unchanged" },
@@ -863,9 +1015,9 @@ func (c Apply) BackupBefore(raw json.RawMessage) (commands.BackupNeed, bool, err
           "fields": [{ "field": "header.x-tenant", "status": "conflict",
                        "base": "{{tenant}}", "before": "acme", "after": "{{tenantId}}" }] },
         { "item_id": "DELETE /pets/{id}", "status": "added" },
-        { "item_id": "GET /pets/search", "status": "removed" } ] } ] }
+        { "item_id": "GET /pets/search", "status": "removed" } ] } ] } }
 
-// import.apply
+// import.apply: the catalog from the preview, as it came
 { "project_id": 1, "source_id": 4, "catalog": { … },
   "picks": [ { "item_id": "DELETE /pets/{id}" },
              { "item_id": "POST /pets", "fields": ["body"] } ],
@@ -873,59 +1025,61 @@ func (c Apply) BackupBefore(raw json.RawMessage) (commands.BackupNeed, bool, err
 → { "source_id": 4, "collections_created": 0, "requests_created": 1, "requests_updated": 1 }
 ```
 
-## The service
+## Sync watcher
+
+Background work, started by `main` like the self-update watcher. It never runs a command:
+it reads through the repository, checks with the engine, and tells the frontend by event.
+The review the user opens from the badge is `import.preview` with the `source_id`.
 
 ```go
-type ImportService struct {
+package importsync
+
+// Watcher checks auto-sync sources at start-up, on window focus and on a timer.
+type Watcher struct {
+	db     *sql.DB
 	engine *importengine.Engine
-	run    func(name string, input, out any) error // runner.Run wrapper
-	specs  previewCache                            // previewed catalogs by token, for a few minutes
+	emit   func(Status) // a Wails event: "import:sync"
 }
 
-// Preview reads and decodes the source outside any transaction, then reviews it.
-func (s *ImportService) Preview(ctx context.Context, projectID int64, src SourceInput) (PreviewResult, error) {
-	source, sourceID, err := s.open(src) // a saved source's auth comes from import.source.get
-	if err != nil {
-		return PreviewResult{}, err
-	}
-	cat, warnings, err := s.engine.Read(ctx, source)
-	if err != nil {
-		return PreviewResult{}, err
-	}
-	var rev Review
-	if err := s.run("import.preview", previewInput{projectID, cat, sourceID}, &rev); err != nil {
-		return PreviewResult{}, err
-	}
-	return PreviewResult{Token: s.specs.put(cat, src), Warnings: warnings, Review: rev}, nil
+type Status struct {
+	SourceID int64  `json:"source_id"`
+	Changes  int    `json:"changes"`
+	Error    string `json:"error,omitempty"`
 }
 
-// Import applies the picks to the exact catalog that was previewed.
-func (s *ImportService) Import(projectID int64, token string, picks []Pick, autoSync bool) (ApplyResult, error) {
-	cat, src, ok := s.specs.take(token)
-	if !ok {
-		return ApplyResult{}, errors.New("the preview has expired; open it again")
+func (w *Watcher) checkAll(ctx context.Context) {
+	sources, err := repository.ImportSources(w.db, 0) // every project, auto_sync on
+	if err != nil {
+		return
 	}
-	var res ApplyResult
-	err := s.run("import.apply", applyInput{
-		ProjectID: projectID, Catalog: cat, SourceID: src.ID, Source: src.Config,
-		Picks: picks, AutoSync: autoSync,
-	}, &res)
-	return res, err
+	for _, s := range sources {
+		if s.AutoSync && w.due(s) {
+			w.emit(w.checkOne(ctx, s.ID))
+		}
+	}
 }
 
-// Export reads the requests by command; encoding and the file write stay out of the database.
-func (s *ImportService) Export(projectID int64, formatName, version, path string) (ExportResult, error) {
-	var cat catalog.Catalog
-	if err := s.run("export.catalog", map[string]int64{"project_id": projectID}, &cat); err != nil {
-		return ExportResult{}, err
-	}
-	data, err := s.engine.Write(&cat, formatName, version)
+func (w *Watcher) checkOne(ctx context.Context, id int64) Status {
+	saved, err := repository.ImportSource(w.db, id, repository.Decrypt)
 	if err != nil {
-		return ExportResult{}, err
+		return Status{SourceID: id, Error: err.Error()}
 	}
-	return ExportResult{Requests: cat.Count()}, os.WriteFile(path, data, 0o644)
+	src, err := saved.Config.Open(saved.Secret)
+	if err != nil {
+		return Status{SourceID: id, Error: err.Error()}
+	}
+	incoming, _, err := w.engine.Read(ctx, src)
+	if err != nil {
+		return Status{SourceID: id, Error: err.Error()}
+	}
+	changes := diff.Two(saved.Snapshot.DiffTree(), incoming.DiffTree())
+	return Status{SourceID: id, Changes: countChanged(changes)}
 }
 ```
+
+Local sources are due every 30 s, URL sources every 5 min; "Sync now" in the context menu asks
+the watcher for one source straight away. Results live in the watcher's memory and are worked
+out again after a restart.
 
 ## Flows
 
@@ -938,36 +1092,45 @@ sequenceDiagram
         participant UI as Import / review dialog
     end
     box Backend
-        participant S as ImportService
+        participant CS as CommandService
+        participant RUN as Runner
+        participant P as import.preview
+        participant A as import.apply
         participant E as Engine
-        participant R as Runner + commands
+        participant REPO as repository
         participant DB as SQLite
     end
     participant X as File, folder or URL
 
     U->>UI: choose file, folder or URL, Keep in sync off
-    UI->>S: Preview(project, source) via binding
-    opt saved source with auth
-        S->>R: import.source.get
-        R->>DB: read source
-        R-->>S: config, resolved header value
+    UI->>CS: Execute import.preview via binding
+    CS->>RUN: Run
+    RUN->>P: Run, read-only transaction, no writer lock
+    opt saved source
+        P->>REPO: ImportSource with Decrypt
+        REPO->>DB: read source and secret
     end
-    S->>E: Read(source)
+    P->>E: Read(source)
     E->>X: Source.Read
     X-->>E: Documents
-    E->>E: Registry: Detect → Format.Read → Catalog
-    E-->>S: Catalog, warnings
-    S->>R: import.preview(project, catalog, source_id)
-    R->>DB: linked requests, snapshot
-    R-->>S: review (diff.Three)
-    S-->>UI: token, warnings, review
+    E->>E: Registry: Detect, Format.Read
+    E-->>P: Catalog, warnings
+    P->>REPO: LinkedCatalog, Snapshot
+    REPO->>DB: read
+    P->>P: diff.Three
+    P-->>CS: catalog, warnings, review
+    CS-->>UI: result
     UI->>U: review dialog
     U->>UI: picks
-    UI->>S: Import(token, picks, autoSync) via binding
-    S->>R: import.apply(catalog, picks, auto_sync)
-    R->>DB: backup, insert/update, links, source + snapshot
-    R-->>S: counts, source_id
-    S-->>UI: result
+    UI->>CS: Execute import.apply with the catalog and picks via binding
+    CS->>RUN: Run
+    RUN->>DB: backup
+    RUN->>A: Run, write transaction
+    A->>REPO: LinkedCatalog, Snapshot
+    A->>A: diff.Three, plan from picks
+    A->>DB: insert and update requests, links, source, snapshot
+    A-->>CS: counts, source_id
+    CS-->>UI: result
 ```
 
 ### Sync
@@ -976,39 +1139,33 @@ sequenceDiagram
 sequenceDiagram
     box Backend
         participant W as SyncWatcher
-        participant S as ImportService
-        participant E as Engine
-        participant R as Runner + commands
+        participant REPO as repository
         participant DB as SQLite
+        participant E as Engine
     end
     participant X as File, folder or URL
     box Frontend
         participant SB as Sidebar
     end
 
-    loop start-up, window focus, every 30 s (local) / 5 min (URL)
-        W->>R: import.source.list (auto_sync on)
-        R->>DB: read sources
-        R-->>W: sources
-        W->>S: check(source)
-        S->>R: import.source.get
-        R->>DB: config, snapshot
-        R-->>S: config, resolved auth, snapshot
-        S->>E: Read(source)
+    loop start-up, window focus, every 30 s local or 5 min URL
+        W->>REPO: ImportSources
+        REPO->>DB: read
+        W->>REPO: ImportSource with Decrypt
+        REPO->>DB: config, secret, snapshot
+        W->>E: Read(source)
         E->>X: Source.Read
         X-->>E: Documents
-        E-->>S: Catalog
-        S->>E: Diff(snapshot, catalog)
-        E-->>S: changes
-        S-->>W: changes or error
+        E-->>W: Catalog
+        W->>W: diff.Two(snapshot, catalog)
         alt changes
-            W-)SB: event: source N has K changes
+            W-)SB: event import:sync, K changes
         else error
-            W-)SB: event: source N failed (message)
+            W-)SB: event import:sync, error message
         end
     end
     SB->>SB: badge on the source's collections
-    Note over SB,S: clicking the badge opens the review: the Import flow with source_id
+    Note over SB,W: clicking the badge runs the Import flow with source_id
 ```
 
 ### Export
@@ -1020,22 +1177,26 @@ sequenceDiagram
         participant UI as Export dialog
     end
     box Backend
-        participant S as ImportService
-        participant R as Runner + commands
+        participant CS as CommandService
+        participant RUN as Runner
+        participant X as import.export
+        participant REPO as repository
         participant DB as SQLite
         participant E as Engine
     end
     participant F as File
 
     U->>UI: format, version, file
-    UI->>S: Export(project, format, version, path) via binding
-    S->>R: export.catalog(project)
-    R->>DB: read requests
-    R-->>S: Catalog
-    S->>E: Write(catalog, format, version)
-    E-->>S: bytes
-    S->>F: write file
-    S-->>UI: counts
+    UI->>CS: Execute import.export via binding
+    CS->>RUN: Run
+    RUN->>X: Run, read-only transaction
+    X->>REPO: ProjectCatalog
+    REPO->>DB: read requests
+    X->>E: Write(catalog, format, version)
+    E-->>X: bytes
+    X->>F: write file
+    X-->>CS: counts
+    CS-->>UI: result
 ```
 
 ### MCP
@@ -1049,12 +1210,13 @@ flowchart LR
     subgraph backend["Backend: Go"]
         P{tool enabled?}
         K{source}
-        S[ImportService.Preview]
+        PRE["runner: import.preview"]
         A{which tool?}
-        I[ImportService.Import]
+        APL["runner: import.apply<br/>with the previewed catalog"]
         N[refused]
         N2["refused: use the _url tool"]
         N3["refused: auth is set in SnapRQ only"]
+        RES[review returned to the client]
     end
 
     subgraph frontend["Frontend: Angular"]
@@ -1064,14 +1226,14 @@ flowchart LR
     T --> P
     P -- no --> N
     P -- yes --> K
-    K -- "url, from preview_import / import_collection" --> N2
+    K -- "url, from preview_import or import_collection" --> N2
     K -- "auth given" --> N3
-    K -- "file, folder, saved source_id" --> S
-    K -- "url via a _url tool" --> S
-    S --> A
-    A -- "preview tool" --> RES[review returned to the client]
+    K -- "file, folder, saved source_id" --> PRE
+    K -- "url via a _url tool" --> PRE
+    PRE --> A
+    A -- "preview tool" --> RES
     A -- "import tool" --> APP
-    APP -- approved --> I
+    APP -- approved --> APL
     APP -- declined --> N
 ```
 
@@ -1080,11 +1242,11 @@ flowchart LR
 Today read, organize and content tools are on by default (content tools ask the user on every
 call); external, sensitive and destructive tools are off.
 
-| MCP tool | Through | Risk | Default | Can do |
+| MCP tool | Commands | Risk | Default | Can do |
 |---|---|---|---|---|
 | `list_import_sources` | `import.source.list` | read | on | see saved sources and whether they auto-sync |
-| `preview_import` | `ImportService.Preview` | read | on | preview a local file or folder, or a saved source by `source_id` |
-| `import_collection` | `ImportService.Preview` + `Import` | content (asks each call) | on | import from a file, folder or saved source; set `auto_sync` |
+| `preview_import` | `import.preview` | read | on | preview a local file or folder, or a saved source by `source_id` |
+| `import_collection` | `import.preview`, then `import.apply` | content (asks each call) | on | import from a file, folder or saved source; set `auto_sync` |
 | `set_import_auto_sync` | `import.source.update` (only `auto_sync`) | organize | on | turn syncing on or off |
 | `unlink_import_source` | `import.source.remove` | organize | on | stop syncing; requests stay |
 | `preview_import_url`, `import_collection_url` | the same, URL without auth | external | off | fetch a public document from a URL the client gives |
@@ -1095,28 +1257,34 @@ Never available to MCP:
   and receive a vault token. Saved sources with auth can still be previewed and imported by
   `source_id`: the token only goes to the URL the user set;
 - **changing a saved source's location**;
-- **export**, which writes a file.
+- **`import.export`**, which writes a file (added to `NeverExposed`).
 
 `import_collection` replaces `import_openapi` and moves from organize to content: with picks it
 can overwrite what existing requests send. `preview_import` on a file that isn't a supported
 format returns an error without the file's contents. Request values in results go through MCP's
 existing secret masking.
 
+The tools follow the existing custom-tool shape: check the input, then run commands.
+
 ```go
-func importCollection(svc *ImportService) toolHandler {
-	return func(ctx context.Context, in importCollectionInput) (any, error) {
-		if in.Source.Kind == "url" {
-			return nil, errors.New("URLs need the import_collection_url tool")
-		}
-		if in.Source.Auth != nil {
-			return nil, errors.New("authentication can only be set in SnapRQ")
-		}
-		prev, err := svc.Preview(ctx, in.ProjectID, in.Source)
-		if err != nil {
-			return nil, err
-		}
-		return svc.Import(in.ProjectID, prev.Token, in.Picks, in.AutoSync)
+func importCollection(s *Server, in importCollectionInput) (any, error) {
+	if in.Source != nil && in.Source.Kind == "url" {
+		return nil, errors.New("URLs need the import_collection_url tool")
 	}
+	if in.Source != nil && in.Source.Auth != nil {
+		return nil, errors.New("authentication can only be set in SnapRQ")
+	}
+	out, err := s.run("import.preview", previewInput{
+		ProjectID: in.ProjectID, Source: in.Source, SourceID: in.SourceID,
+	})
+	if err != nil {
+		return nil, err
+	}
+	prev := out.(importer.PreviewResult)
+	return s.run("import.apply", applyInput{
+		ProjectID: in.ProjectID, Catalog: prev.Catalog, SourceID: in.SourceID,
+		Source: in.Source, Picks: in.Picks, AutoSync: in.AutoSync,
+	})
 }
 ```
 
@@ -1138,9 +1306,6 @@ ALTER TABLE http_requests ADD COLUMN import_source_id INTEGER REFERENCES import_
 ALTER TABLE http_requests ADD COLUMN import_item_id   TEXT;
 ```
 
-Check results (changes waiting, last error, last checked) live in the watcher's memory and are
-worked out again after a restart.
-
 ## UI
 
 - **Import dialog:** source choice at the top — file, folder or URL (with an optional header
@@ -1148,17 +1313,17 @@ worked out again after a restart.
 - **Review dialog:** renders `diff.Change`s generically: path and label per item, a row per
   field, `Lines` in the existing line diff. Statuses: added (ticked), changed (ticked),
   conflict (unticked, base / mine / theirs shown), removed (information only), unchanged
-  (folded).
+  (folded). It keeps the previewed catalog and sends it back with the picks.
 - **Sidebar:** a synced collection shows a sync icon; a badge with the number of changes when
-  the source changed; a warning icon with the error as tooltip when a check fails.
+  the watcher reports them; a warning icon with the error as tooltip when a check fails.
 - **Collection context menu:** Review changes, Sync now, Sync settings…, Stop syncing.
 - **Settings:** an Import sources section listing each source, its last check and error.
 - **Export:** format and version choice (OpenAPI 3.0 or 3.1).
 
 ## Security
 
-- A source config never holds a secret's value, only its name; the value is resolved by the
-  service just before reading and is never logged or returned.
+- A source config never holds a secret's value, only its name. `import.preview` and the
+  watcher resolve it just before reading; it is never logged or returned.
 - Only the user can attach auth to a source (UI). MCP can't set or change auth or a location.
 - External `$ref`s stay off: a document must not make the app read other files or URLs.
 - `Remote` has a size limit and timeout; errors redact query strings and user info.
@@ -1168,8 +1333,8 @@ worked out again after a restart.
 
 1. **Engine:** `diff`, `catalog`, `source`, `format` with the OpenAPI format (2.0, 3.0, 3.1
    decode; 3.0 / 3.1 encode), the facade. Self-contained; built and vetted.
-2. **Commands, service, UI:** `import.preview`, `import.apply`, `export.catalog`,
-   `ImportService`, the import dialog on top of them, export through the engine. The old
+2. **Commands and UI:** `import.preview`, `import.apply`, `import.export`, the repository
+   reads, the import dialog on top of them, export through the engine. The old
    `backend/commands/openapi` and its tests are deleted.
 3. **Sync:** `import_sources`, request links, `auto_sync` on import, `import.source.*`, the
    watcher, the badge, the three-way review, the context menu and the Settings section.
@@ -1185,5 +1350,7 @@ worked out again after a restart.
 - **Security schemes → auth.** The model carries them; whether import turns them into headers
   with `{{variables}}`.
 - **Server variables** (`{env}` in a server URL) → environment variables?
-- **`response.save_to_file`** still writes a file from inside a command; leave it or move it to
-  a service like export.
+- **The catalog's round trip.** `import.apply` takes the catalog back from the frontend. It is
+  re-diffed against the database, so a changed catalog can't touch unlinked requests, but it
+  could add or change linked ones as the user's own edit would. Fine for the UI; MCP's
+  `import_collection` never lets the client send a catalog, only picks.
