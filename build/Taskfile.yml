@@ -203,6 +203,16 @@ tasks:
     cmds:
       - wails3 generate icons -input appicon.png -macfilename darwin/icons.icns -windowsfilename windows/icon.ico -iconcomposerinput appicon.icon -macassetdir darwin
 
+  generate:icons:from-svg:
+    summary: Renders every icon from design/logo.svg (scripts/render-icons.mjs), then builds the .icns and .ico from them. Run it after changing the logo.
+    dir: build
+    cmds:
+      - node ../scripts/render-icons.mjs
+      - wails3 generate icons -input appicon.png -macfilename darwin/icons.icns -windowsfilename windows/icon.ico -iconcomposerinput appicon.icon -macassetdir darwin
+      # The DMG only needs the .icns; the generator always writes an .ico too.
+      - wails3 generate icons -input darwin/dmg-file-icon.png -macfilename darwin/dmg-file-icon.icns -windowsfilename darwin/dmg-file-icon.ico
+      - node -e "require('fs').rmSync('darwin/dmg-file-icon.ico')"
+
   dev:frontend:
     summary: Runs the frontend in development mode
     deps:
