@@ -945,8 +945,8 @@ sequenceDiagram
     end
     participant X as File, folder or URL
 
-    U->>UI: choose file, folder or URL; Keep in sync (off)
-    UI->>S: Preview(project, source)  [binding]
+    U->>UI: choose file, folder or URL, Keep in sync off
+    UI->>S: Preview(project, source) via binding
     opt saved source with auth
         S->>R: import.source.get
         R->>DB: read source
@@ -963,7 +963,7 @@ sequenceDiagram
     S-->>UI: token, warnings, review
     UI->>U: review dialog
     U->>UI: picks
-    UI->>S: Import(token, picks, autoSync)  [binding]
+    UI->>S: Import(token, picks, autoSync) via binding
     S->>R: import.apply(catalog, picks, auto_sync)
     R->>DB: backup, insert/update, links, source + snapshot
     R-->>S: counts, source_id
@@ -1028,7 +1028,7 @@ sequenceDiagram
     participant F as File
 
     U->>UI: format, version, file
-    UI->>S: Export(project, format, version, path)  [binding]
+    UI->>S: Export(project, format, version, path) via binding
     S->>R: export.catalog(project)
     R->>DB: read requests
     R-->>S: Catalog
