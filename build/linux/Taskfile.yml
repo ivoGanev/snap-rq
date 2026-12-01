@@ -119,7 +119,7 @@ tasks:
       - task: generate:dotdesktop
     cmds:
       - cp "{{.APP_BINARY}}" "{{.LINUX_NAME}}"
-      - cp ../../appicon.png "{{.LINUX_NAME}}.png"
+      - cp ../../appicon-filled.png "{{.LINUX_NAME}}.png"
       - wails3 generate appimage -binary "{{.LINUX_NAME}}" -icon {{.ICON}} -desktopfile {{.DESKTOP_FILE}} -outputdir {{.OUTPUT_DIR}} -builddir {{.ROOT_DIR}}/build/linux/appimage/build
     vars:
       APP_BINARY: '../../../bin/{{.LINUX_NAME}}'

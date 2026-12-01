@@ -19,7 +19,7 @@ release: "1"
 contents:
   - src: "./bin/snaprq"
     dst: "/usr/local/bin/snaprq"
-  - src: "./build/appicon.png"
+  - src: "./build/appicon-filled.png"
     dst: "/usr/share/icons/hicolor/128x128/apps/snaprq.png"
   - src: "./build/linux/snaprq.desktop"
     dst: "/usr/share/applications/snaprq.desktop"
