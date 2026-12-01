@@ -2,8 +2,6 @@ package catalog
 
 import (
 	"sort"
-	"strconv"
-	"strings"
 
 	"snap-rq/backend/importengine/diff"
 )
@@ -17,53 +15,32 @@ func (c *Catalog) DiffTree() diff.Node {
 	return root
 }
 
+// FolderID is the diff ID of a top-level folder.
+func FolderID(name string) string { return "folder:" + name }
+
 func (f Folder) node() diff.Node {
-	n := diff.Node{ID: "folder:" + f.Name, Kind: "folder", Label: f.Name}
+	n := diff.Node{ID: FolderID(f.Name), Kind: "folder", Label: f.Name}
 	for _, sub := range f.Folders {
 		n.Children = append(n.Children, sub.node())
 	}
 	for _, r := range f.Requests {
-		n.Children = append(n.Children, r.node())
+		n.Children = append(n.Children, diff.Node{ID: string(r.ID), Kind: "request", Label: r.Name, Fields: r.Fields()})
 	}
 	return n
 }
 
-func (r Request) node() diff.Node {
-	fields := map[string]string{
-		"name":      r.Name,
-		"method":    r.Method,
-		"url":       r.URL,
-		"body.type": string(r.Body.Type),
-	}
-	if r.Body.Text != "" {
-		fields["body.text"] = r.Body.Text
-	}
-	indexed(fields, "header.", r.Headers)
-	indexed(fields, "body.field.", r.Body.Fields)
-	if r.Auth != nil {
-		fields["auth.type"] = r.Auth.Type
-		fields["auth.in"] = r.Auth.In
-		fields["auth.name"] = r.Auth.Name
-		fields["auth.value"] = r.Auth.Value
-	}
-	for name, v := range r.Variables {
-		fields["var."+name] = v
-	}
-	return diff.Node{ID: string(r.ID), Kind: "request", Label: r.Name, Fields: fields}
-}
-
-// indexed flattens name/value pairs into fields. Header names are compared
-// case-insensitively; a repeated name gets "#2", "#3" in the order it appears.
-func indexed(fields map[string]string, prefix string, pairs []Header) {
-	seen := map[string]int{}
-	for _, p := range pairs {
-		key := strings.ToLower(strings.TrimSpace(p.Name))
-		seen[key]++
-		if n := seen[key]; n > 1 {
-			key += "#" + strconv.Itoa(n)
+// Find returns the request with the given ID and the names of the folders it
+// is in.
+func (c *Catalog) Find(id ItemID) (Request, []string, bool) {
+	var found Request
+	var path []string
+	ok := false
+	c.Walk(func(folders []string, r Request) {
+		if !ok && r.ID == id {
+			found, path, ok = r, folders, true
 		}
-		fields[prefix+key] = p.Value
-	}
+	})
+	return found, path, ok
 }
 
 // Sort orders folders by name and requests by URL then method, so the same

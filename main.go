@@ -20,6 +20,7 @@ import (
 	"snap-rq/backend/commands/requests"
 	"snap-rq/backend/database"
 	"snap-rq/backend/identity"
+	"snap-rq/backend/importsync"
 	"snap-rq/backend/mcp"
 	"snap-rq/backend/models"
 	"snap-rq/backend/secrets"
@@ -135,6 +136,15 @@ func main() {
 	updaterService := &UpdaterService{}
 	appService := &AppService{}
 
+	// Import sources with auto sync are checked in the background; the
+	// window hears the results once it exists.
+	var emitImportSync func(name string, data any)
+	importWatcher := importsync.New(db, func(name string, data any) {
+		if emitImportSync != nil {
+			emitImportSync(name, data)
+		}
+	})
+
 	app := application.New(application.Options{
 		Name:        "SnapRQ",
 		Description: "A REST API client",
@@ -145,6 +155,7 @@ func main() {
 			application.NewService(&VariablesService{}),
 			application.NewService(mcp.NewSettingsService(mcpServer, mcpStore)),
 			application.NewService(mcp.NewDisplayService(mcpStore)),
+			application.NewService(importsync.NewService(importWatcher)),
 		},
 		Assets: application.AssetOptions{
 			Handler: application.AssetFileServerFS(assets),
@@ -156,6 +167,8 @@ func main() {
 
 	updaterService.app = app
 	appService.app = app
+	emitImportSync = func(name string, data any) { app.Event.Emit(name, data) }
+	go importWatcher.Run(context.Background())
 	// win is set once the window exists. An approval request flashes its
 	// taskbar button until the user comes back, and restores it if minimised;
 	// it does not take focus, so it never interrupts typing elsewhere.

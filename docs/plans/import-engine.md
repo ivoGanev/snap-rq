@@ -1345,11 +1345,31 @@ ALTER TABLE http_requests ADD COLUMN import_item_id   TEXT;
 4. **MCP:** the tools above; `import_openapi` replaced by `import_collection`.
 5. **Postman** (later): `format/postman` and its registration.
 
+## As built
+
+Decisions made while implementing, where they differ from or add to the plan above:
+
+- **The token is stored with its source**, encrypted by the vault in `import_sources.auth_token`,
+  not looked up by a vault item's name. `AuthConfig` is header, scheme and token; the token is
+  only ever in memory (`Config.WithoutToken` is what the config column holds) and never returned.
+- **Every import saves its source.** `auto_sync` only decides whether the watcher checks it.
+  Importing again from the same place (`Config.Key`: the path or URL) finds that source, so the
+  review is three-way and linked requests are updated rather than duplicated.
+- **Requests are matched by link only** (`import_source_id`, `import_item_id`). Requests imported
+  before this change are not adopted.
+- **Unticked changes are dismissed:** applying saves what was reviewed as the snapshot, so a
+  change left unticked shows again only when the source changes it again.
+- **Catalogs are compared as SnapRQ stores them.** `backend/importmap` maps catalog ⇄ request
+  columns; incoming catalogs go through it before diffing (SnapRQ has one form type and no
+  "no body" type), and auth and variables, which requests don't store, are dropped.
+- **The watcher** ticks every 10 s and checks local sources every 30 s and URL sources every
+  5 min. "Check source now" and a finished import call `importsync.Service.CheckNow`, the
+  window's one binding to it. There is no window-focus trigger yet.
+- **Not built:** the Settings list of sources (the collection context menu covers review, check,
+  keep in sync and unlink), Postman.
+
 ## Open questions
 
-- **Adopting existing requests on a first import.** A project may already hold requests for the
-  same endpoints, with no links. Options: always add new ones; or let a format offer a matcher
-  (OpenAPI: method + path) that links existing requests before the review.
 - **External `$ref`s** inside the source's own folder or URL directory.
 - **Security schemes → auth.** The model carries them; whether import turns them into headers
   with `{{variables}}`.

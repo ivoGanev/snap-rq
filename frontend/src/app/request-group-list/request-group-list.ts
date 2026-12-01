@@ -1,4 +1,5 @@
 import { ChangeDetectionStrategy, Component, computed, inject, input, model, output } from '@angular/core';
+import type { CollectionSync } from '../core/services/import.service';
 import { SelectOnFocusDirective } from '../core/directives/select-on-focus.directive';
 import type { Collection, CollectionAppearance } from '../core/services/collection.service';
 import type { FavouriteCollection, FavouriteAppearance } from '../core/services/favourite.service';
@@ -102,12 +103,15 @@ export class RequestGroupList {
   readonly dropTargetKey = input<string | null>(null);
   readonly dropZoneActive = input<boolean>(false);
   readonly showMoreMenu = input<boolean>(false);
+  /** Collection id → the import source its requests came from and its last check. */
+  readonly collectionSync = input<ReadonlyMap<number, CollectionSync>>(new Map());
 
   readonly addClick = output<void>();
   readonly addMenuOpen = output<AddMenuPosition>();
   readonly moreMenuOpen = output<AddMenuPosition>();
   readonly itemSelect = output<SidebarItem>();
   readonly itemContextMenu = output<{ item: SidebarItem; event: MouseEvent }>();
+  readonly syncBadgeClick = output<CollectionSync>();
   readonly appearanceClick = output<{ item: SidebarItem; event: MouseEvent }>();
   readonly renameStart = output<SidebarItem>();
   readonly renameSubmit = output<void>();

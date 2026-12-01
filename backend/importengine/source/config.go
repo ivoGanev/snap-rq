@@ -15,16 +15,16 @@ type Config struct {
 	Auth *AuthConfig `json:"auth,omitempty"`
 }
 
-// AuthConfig names the secret; the value never appears in a config.
+// AuthConfig authenticates a URL source with one header.
 type AuthConfig struct {
 	Header string `json:"header"`           // "Authorization", "X-API-Key"
-	Scheme string `json:"scheme,omitempty"` // "Bearer"; empty sends the secret alone
-	Secret string `json:"secret"`           // the vault item's name
+	Scheme string `json:"scheme,omitempty"` // "Bearer"; empty sends the token alone
+	// Token is only ever in memory: storage keeps it encrypted apart from
+	// the config, and results never carry it.
+	Token string `json:"token,omitempty"`
 }
 
-// Open turns the config into a Source. secret resolves a secret's name to its
-// value; it is only called for a URL with auth.
-func (c Config) Open(secret func(name string) (string, error)) (Source, error) {
+func (c Config) Open() (Source, error) {
 	switch c.Kind {
 	case "file", "folder":
 		if strings.TrimSpace(c.Path) == "" {
@@ -38,18 +38,11 @@ func (c Config) Open(secret func(name string) (string, error)) (Source, error) {
 		}
 		r := Remote{URL: c.URL}
 		if c.Auth != nil {
-			if c.Auth.Header == "" || c.Auth.Secret == "" {
-				return nil, errors.New("a URL source's auth needs a header and a secret")
-			}
-			if secret == nil {
-				return nil, errors.New("secrets are not available")
-			}
-			v, err := secret(c.Auth.Secret)
-			if err != nil {
-				return nil, err
+			if strings.TrimSpace(c.Auth.Header) == "" {
+				return nil, errors.New("a URL source's auth needs a header name")
 			}
 			r.Header = c.Auth.Header
-			r.Value = strings.TrimSpace(c.Auth.Scheme + " " + v)
+			r.Value = strings.TrimSpace(c.Auth.Scheme + " " + c.Auth.Token)
 		}
 		return r, nil
 	default:
@@ -64,4 +57,23 @@ func (c Config) Location() string {
 		return Redact(c.URL)
 	}
 	return c.Path
+}
+
+// Key identifies the place a source reads, so importing from it again finds
+// the same saved source. Auth is not part of it.
+func (c Config) Key() string {
+	if c.Kind == "url" {
+		return "url " + strings.TrimSpace(c.URL)
+	}
+	return "local " + strings.TrimSpace(c.Path)
+}
+
+// WithoutToken is the config as stored: everything but the token.
+func (c Config) WithoutToken() Config {
+	if c.Auth != nil {
+		auth := *c.Auth
+		auth.Token = ""
+		c.Auth = &auth
+	}
+	return c
 }

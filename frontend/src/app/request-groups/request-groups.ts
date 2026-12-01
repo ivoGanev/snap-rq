@@ -2,8 +2,8 @@ import { Component, TemplateRef, ViewChild, computed, inject, signal } from '@an
 import { FormsModule } from '@angular/forms';
 import { Dialogs } from '@wailsio/runtime';
 import { WorkspaceStateService } from '../core/services/workspace-state.service';
-import { OpenApiApiService } from '../core/services/openapi.service';
-import { OpenApiImportPrompt } from '../core/services/openapi-import-prompt.service';
+import { ImportApiService, type CollectionSync } from '../core/services/import.service';
+import { ImportDialogService } from '../core/services/import-dialog.service';
 import { ToastService } from '../core/services/toast.service';
 import { CollectionApiService, type Collection } from '../core/services/collection.service';
 import {
@@ -99,8 +99,9 @@ export class RequestGroups {
   private readonly commandApi = inject(CommandApiService);
   private readonly confirm = inject(ConfirmService);
   protected readonly drag = inject(DragSessionService);
-  private readonly openapiApi = inject(OpenApiApiService);
-  private readonly importPrompt = inject(OpenApiImportPrompt);
+  private readonly importApi = inject(ImportApiService);
+  private readonly importDialog = inject(ImportDialogService);
+  protected readonly collectionSync = this.importApi.collectionSync;
   private readonly toast = inject(ToastService);
   private readonly memory = inject(SidebarMemoryService);
 
@@ -448,7 +449,7 @@ export class RequestGroups {
     setTimeout(() => this.contextMenu.open(menu, null, position.x, position.y), 0);
   }
 
-  onCollectionsMenu(action: 'collection' | 'request' | 'curl' | 'import' | 'export'): void {
+  onCollectionsMenu(action: 'collection' | 'request' | 'curl' | 'import' | 'export-3.0' | 'export-3.1'): void {
     this.contextMenu.close();
     switch (action) {
       case 'collection':
@@ -461,69 +462,90 @@ export class RequestGroups {
         this.state.addRequestIntent.set('curl');
         break;
       case 'import':
-        void this.importOpenApi();
+        this.importDialog.openNew();
         break;
-      case 'export':
-        void this.exportOpenApi();
+      case 'export-3.0':
+        void this.exportOpenApi('3.0');
+        break;
+      case 'export-3.1':
+        void this.exportOpenApi('3.1');
         break;
     }
   }
 
-  async importOpenApi(): Promise<void> {
-    const project = this.state.selectedProject();
-    if (!project) return;
-
-    const path = await Dialogs.OpenFile({
-      Title: 'Import OpenAPI',
-      AllowsMultipleSelection: false,
-    });
-    if (typeof path !== 'string' || !path) return;
-
-    try {
-      const rows = await this.openapiApi.previewSpec(project.id, path);
-      const picks = await this.importPrompt.choose(rows);
-      if (!picks || picks.length === 0) return;
-
-      const result = await this.openapiApi.importSpec(project.id, path, picks);
-      const parts: string[] = [];
-      if (result.requests_created > 0) parts.push(`${result.requests_created} added`);
-      if (result.requests_updated > 0) parts.push(`${result.requests_updated} updated`);
-      this.toast.show(parts.length > 0 ? `Imported: ${parts.join(', ')}` : 'Nothing to import');
-    } catch (err) {
-      console.error(err);
-      this.toast.show(`Import failed: ${errorText(err)}`);
-    }
-  }
-
-  async exportOpenApi(): Promise<void> {
+  async exportOpenApi(version: '3.0' | '3.1'): Promise<void> {
     const project = this.state.selectedProject();
     if (!project) return;
 
     const proceed = await this.confirm.ask({
-      title: 'Export OpenAPI?',
+      title: `Export OpenAPI ${version}?`,
       message:
-        'The file lists your URLs and request bodies exactly as written, including any tokens or passwords in them. Header values are left out.',
+        'The file lists your URLs, headers and request bodies exactly as written, including any tokens or passwords in them.',
       confirmLabel: 'Continue',
     });
     if (!proceed) return;
 
     const path = await Dialogs.SaveFile({
       Filename: 'openapi.json',
-      Title: 'Export OpenAPI',
+      Title: `Export OpenAPI ${version}`,
       ButtonText: 'Save',
     });
     if (typeof path !== 'string' || !path) return;
 
     try {
-      const result = await this.openapiApi.exportSpec(project.id, path);
-      const skipped =
-        result.requests_skipped > 0 ? `, ${result.requests_skipped} skipped (same method and path)` : '';
-      this.toast.show(
-        `Exported ${result.requests_exported} requests across ${result.collections_exported} collections${skipped}`,
-      );
+      const result = await this.importApi.exportProject(project.id, version, path, project.name);
+      const skipped = result.warnings.length > 0 ? `, ${result.warnings.length} left out (same method and path)` : '';
+      this.toast.show(`Exported ${result.requests_exported} requests${skipped}`);
     } catch (err) {
       console.error(err);
       this.toast.show(`Export failed: ${errorText(err)}`);
+    }
+  }
+
+  protected syncOf(item: SidebarItem): CollectionSync | null {
+    return item.kind === 'collection' ? (this.collectionSync().get(item.id) ?? null) : null;
+  }
+
+  reviewSync(sync: CollectionSync): void {
+    this.contextMenu.close();
+    this.importDialog.review(sync.source.id, sync.source.auto_sync);
+  }
+
+  async syncNow(sync: CollectionSync): Promise<void> {
+    this.contextMenu.close();
+    const status = await this.importApi.checkNow(sync.source.id);
+    if (!status) return;
+    if (status.error) this.toast.show(`Sync failed: ${status.error}`);
+    else if (status.changes > 0) {
+      this.toast.show(`${status.changes} changed in the source`, { label: 'Review', run: () => this.reviewSync(sync) });
+    } else this.toast.show('Up to date with the source');
+  }
+
+  async setAutoSync(sync: CollectionSync, on: boolean): Promise<void> {
+    this.contextMenu.close();
+    const project = this.state.selectedProject();
+    if (!project) return;
+    try {
+      await this.importApi.setAutoSync(project.id, sync.source.id, on);
+    } catch (err) {
+      this.toast.show(`Couldn't change syncing: ${errorText(err)}`);
+    }
+  }
+
+  async unlinkSource(sync: CollectionSync): Promise<void> {
+    this.contextMenu.close();
+    const project = this.state.selectedProject();
+    if (!project) return;
+    const proceed = await this.confirm.ask({
+      title: 'Unlink the source?',
+      message: `The requests imported from ${sync.source.location} stay, but are no longer matched when you import from it again.`,
+      confirmLabel: 'Unlink',
+    });
+    if (!proceed) return;
+    try {
+      await this.importApi.unlink(project.id, sync.source.id);
+    } catch (err) {
+      this.toast.show(`Couldn't unlink: ${errorText(err)}`);
     }
   }
 

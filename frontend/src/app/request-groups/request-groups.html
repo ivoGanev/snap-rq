@@ -25,6 +25,8 @@
           [dropTargetKey]="dropTargetKey()"
           [dropZoneActive]="dropZoneActive()"
           [showMoreMenu]="folderFilter() === 'collections'"
+          [collectionSync]="collectionSync()"
+          (syncBadgeClick)="reviewSync($event)"
           (addMenuOpen)="openCollectionsMenu(collectionsAddMenu, $event)"
           (moreMenuOpen)="openCollectionsMenu(collectionsMoreMenu, $event)"
           (addClick)="createAndRename()"
@@ -113,6 +115,16 @@
   <button class="context-menu-item" type="button" (click)="openAppearanceMenu(item, null, appearanceMenu)">
     Change style
   </button>
+  @if (syncOf(item); as sync) {
+    <div class="context-menu-divider" aria-hidden="true"></div>
+    <button class="context-menu-item" type="button" (click)="reviewSync(sync)">Review source changes…</button>
+    <button class="context-menu-item" type="button" (click)="syncNow(sync)">Check source now</button>
+    <button class="context-menu-item" type="button" (click)="setAutoSync(sync, !sync.source.auto_sync)">
+      {{ sync.source.auto_sync ? 'Stop keeping in sync' : 'Keep in sync' }}
+    </button>
+    <button class="context-menu-item" type="button" (click)="unlinkSource(sync)">Unlink source…</button>
+    <div class="context-menu-divider" aria-hidden="true"></div>
+  }
   @if (item.kind === 'favourite') {
     <button
       class="context-menu-item context-menu-item--danger context-menu-item--with-hint"
@@ -152,11 +164,12 @@
   </button>
   <button class="context-menu-item" type="button" (click)="onCollectionsMenu('collection')">New collection</button>
   <div class="context-menu-divider" aria-hidden="true"></div>
-  <button class="context-menu-item" type="button" (click)="onCollectionsMenu('import')">Import OpenAPI…</button>
+  <button class="context-menu-item" type="button" (click)="onCollectionsMenu('import')">Import…</button>
 </ng-template>
 
 <ng-template #collectionsMoreMenu>
-  <button class="context-menu-item" type="button" (click)="onCollectionsMenu('export')">Export OpenAPI…</button>
+  <button class="context-menu-item" type="button" (click)="onCollectionsMenu('export-3.0')">Export OpenAPI 3.0…</button>
+  <button class="context-menu-item" type="button" (click)="onCollectionsMenu('export-3.1')">Export OpenAPI 3.1…</button>
 </ng-template>
 
 <ng-template #appearanceMenu let-item>

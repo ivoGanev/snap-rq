@@ -235,12 +235,12 @@
   </div>
 }
 
-@if (importPrompt.active(); as prompt) {
-  <app-openapi-import-dialog
-    [rows]="prompt.rows"
-    (confirmed)="importPrompt.respond($event)"
-    (cancelled)="importPrompt.respond(null)"
-  ></app-openapi-import-dialog>
+@if (importDialog.active(); as request) {
+  <app-import-dialog
+    [sourceId]="request.sourceId"
+    [initialAutoSync]="request.autoSync"
+    (closed)="importDialog.close()"
+  />
 }
 
 @if (newRecoveryKeyOpen()) {
