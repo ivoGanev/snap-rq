@@ -81,9 +81,12 @@ func request(op api.Operation) catalog.Request {
 
 // serverURL is the first server with its variables filled in: the default
 // when there is one, a {{variable}} otherwise.
+//
+// A relative server ("/api/v3"), or none, gets {{baseUrl}} in front: the
+// requests can be sent once the environment sets it.
 func serverURL(servers []api.Server) string {
 	if len(servers) == 0 {
-		return ""
+		return "{{baseUrl}}"
 	}
 	s := servers[0]
 	u := specParam.ReplaceAllStringFunc(s.URL, func(m string) string {
@@ -93,7 +96,11 @@ func serverURL(servers []api.Server) string {
 		}
 		return "{{" + name + "}}"
 	})
-	return strings.TrimRight(u, "/")
+	u = strings.TrimRight(u, "/")
+	if !strings.HasPrefix(u, "http://") && !strings.HasPrefix(u, "https://") && !strings.HasPrefix(u, "{{") {
+		u = "{{baseUrl}}" + u
+	}
+	return u
 }
 
 func body(b *api.Body) catalog.Body {
@@ -105,6 +112,8 @@ func body(b *api.Body) catalog.Body {
 			text = "{}"
 		}
 		return catalog.Body{Type: catalog.BodyJSON, Text: text}
+	case (mt == "application/x-www-form-urlencoded" || strings.HasPrefix(mt, "multipart/")) && len(b.Fields) == 0:
+		return catalog.Body{Type: catalog.BodyNone}
 	case mt == "application/x-www-form-urlencoded":
 		return catalog.Body{Type: catalog.BodyForm, Fields: fields(b.Fields)}
 	case strings.HasPrefix(mt, "multipart/"):

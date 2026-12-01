@@ -20,13 +20,18 @@ func Decode(data []byte) (*api.API, error) {
 	if err != nil {
 		return nil, err
 	}
+	return FromDoc(doc), nil
+}
 
+// FromDoc reads a parsed document, with its refs resolved, into the model.
+// Swagger 2.0 comes here too, converted to 3.0 first.
+func FromDoc(doc *openapi3.T) *api.API {
 	a := &api.API{Servers: servers(doc.Servers), Security: securitySchemes(doc.Components)}
 	if doc.Info != nil {
 		a.Title, a.Version = strings.TrimSpace(doc.Info.Title), doc.Info.Version
 	}
 	if doc.Paths == nil {
-		return a, nil
+		return a
 	}
 	items := doc.Paths.Map()
 	for path, item := range items {
@@ -42,7 +47,7 @@ func Decode(data []byte) (*api.API, error) {
 		}
 	}
 	a.Sort()
-	return a, nil
+	return a
 }
 
 func operation(doc *openapi3.T, path, method string, item *openapi3.PathItem, op *openapi3.Operation, pathServers []api.Server) api.Operation {
@@ -147,21 +152,28 @@ func body(ref *openapi3.RequestBodyRef) *api.Body {
 	mt := content[mediaType]
 	b := &api.Body{MediaType: mediaType}
 	if mt == nil {
-		return b
+		return nil
 	}
 	switch {
 	case mt.Example != nil:
 		b.Example = api.ExampleText(mt.Example)
 	case firstExample(mt.Examples) != nil:
 		b.Example = api.ExampleText(firstExample(mt.Examples))
-	case mt.Schema != nil && mt.Schema.Value != nil && mt.Schema.Value.Example != nil:
-		b.Example = api.ExampleText(mt.Schema.Value.Example)
+	case strings.Contains(mediaType, "json"):
+		if v := exampleFor(mt.Schema); v != nil {
+			b.Example = api.ExampleText(v)
+		}
 	}
 	if mt.Schema != nil && mt.Schema.Value != nil {
 		for name := range mt.Schema.Value.Properties {
 			b.Fields = append(b.Fields, name)
 		}
 		sort.Strings(b.Fields)
+	}
+	// A body with neither a schema nor an example value has nothing to send,
+	// like GitHub's optional JSON body on some GET requests.
+	if mt.Schema == nil && b.Example == "" {
+		return nil
 	}
 	return b
 }

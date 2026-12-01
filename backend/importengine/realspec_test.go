@@ -137,6 +137,15 @@ func TestRealSpecs(t *testing.T) {
 
 func checkRequest(t *testing.T, r catalog.Request) {
 	t.Helper()
+	if !strings.HasPrefix(r.URL, "http://") && !strings.HasPrefix(r.URL, "https://") && !strings.HasPrefix(r.URL, "{{") {
+		t.Errorf("%s: URL %q can't be sent: no host and no {{variable}} for one", r.ID, r.URL)
+	}
+	if r.Body.Type == catalog.BodyJSON && strings.TrimSpace(r.Body.Text) == "{}" {
+		t.Errorf("%s: JSON body is an empty {}", r.ID)
+	}
+	if (r.Body.Type == catalog.BodyForm || r.Body.Type == catalog.BodyMultipart) && len(r.Body.Fields) == 0 {
+		t.Errorf("%s: form body without fields", r.ID)
+	}
 	if r.Name == "" {
 		t.Errorf("%s has no name", r.ID)
 	}
@@ -180,4 +189,51 @@ func checkExport(t *testing.T, c *catalog.Catalog, requests int) {
 			t.Errorf("export %s: %d requests back + %d left out, want %d", version, got, len(warnings), requests)
 		}
 	}
+}
+
+// Known operations, checked against what each spec says.
+func TestRealSpecsKnownRequests(t *testing.T) {
+	cases := []struct {
+		spec, id, url string
+		body          catalog.BodyType
+		bodyHas       []string // in the JSON text, or field names for a form
+	}{
+		{"swagger-2.0-petstore.json", "POST /pet", "https://petstore.swagger.io/v2/pet", catalog.BodyJSON,
+			[]string{`"name": "doggie"`, `"photoUrls"`, `"status": "available"`}},
+		{"swagger-2.0-docker-engine.yaml", "POST /containers/create",
+			"{{baseUrl}}/v1.57/containers/create?name={{name}}&platform={{platform}}", catalog.BodyJSON, []string{`"Image"`}},
+		{"openapi-3.0-petstore.json", "PUT /pet", "{{baseUrl}}/api/v3/pet", catalog.BodyJSON,
+			[]string{`"id": 10`, `"name": "Dogs"`, `"name": "doggie"`}},
+		{"openapi-3.0-stripe.json.gz", "GET /v1/account", "https://api.stripe.com/v1/account?expand={{expand}}", catalog.BodyNone, nil},
+		{"openapi-3.0-stripe.json.gz", "POST /v1/customers", "https://api.stripe.com/v1/customers", catalog.BodyForm,
+			[]string{"email", "name"}},
+		{"openapi-3.1-github.json.gz", "GET /repos/{owner}/{repo}", "https://api.github.com/repos/{{owner}}/{{repo}}", catalog.BodyNone, nil},
+		{"openapi-3.1-github.json.gz", "POST /repos/{owner}/{repo}/issues", "https://api.github.com/repos/{{owner}}/{{repo}}/issues",
+			catalog.BodyJSON, []string{`"title"`}},
+	}
+	read := map[string]map[catalog.ItemID]found{}
+	for _, tc := range cases {
+		t.Run(tc.spec+" "+tc.id, func(t *testing.T) {
+			all, ok := read[tc.spec]
+			if !ok {
+				_, all = readAll(t, realSpec(t, tc.spec))
+				read[tc.spec] = all
+			}
+			r := mustFind(t, all, catalog.ItemID(tc.id)).req
+			if r.URL != tc.url || r.Body.Type != tc.body {
+				t.Errorf("url %q, body %s; want %q, %s", r.URL, r.Body.Type, tc.url, tc.body)
+			}
+			for _, want := range tc.bodyHas {
+				names := catalogHeaders(r.Body.Fields)
+				if !strings.Contains(r.Body.Text, want) && !strings.Contains(names, want+"=") {
+					t.Errorf("body lacks %s:\n%s%s", want, r.Body.Text, names)
+				}
+			}
+		})
+	}
+}
+
+func readAll(t *testing.T, path string) (*catalog.Catalog, map[catalog.ItemID]found) {
+	t.Helper()
+	return read(t, source.Local{Path: path})
 }

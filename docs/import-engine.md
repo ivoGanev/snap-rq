@@ -102,8 +102,9 @@ The engine's OpenAPI format (`importengine/format/openapi`) does this.
 - **Which version:** it reads only the top-level `swagger` or `openapi` field. `swagger: "2.0"`
   goes to the 2.0 reader, `openapi: 3.x` to the 3.x reader. Both produce the same model, so
   everything after this step is the same for every version.
-- **Swagger 2.0:** `host` + `basePath` + the first of `schemes` become the server. A parameter
-  with `in: body` becomes the request body; `in: formData` parameters become form fields.
+- **Swagger 2.0** is converted to OpenAPI 3.0 first (kin-openapi's converter), then read like
+  any 3.0 spec: `host` + `basePath` + the first of `schemes` become the server, an `in: body`
+  parameter the request body, and `in: formData` parameters form fields.
 - **A folder** is read file by file and merged into one set of requests. A file that isn't a
   spec, or doesn't parse, is skipped with a warning shown in the review. A single file that
   fails is an error.
@@ -119,11 +120,27 @@ Then each operation becomes a request:
 | query parameters | `?limit={{limit}}` on the URL |
 | header parameters | `X-Tenant: {{X-Tenant}}` headers |
 | cookie parameters | one `Cookie` header |
-| JSON body | the example, or `{}` |
-| form or multipart body | form fields by name |
+| JSON body | the spec's example, or one built from the schema (below) |
+| form or multipart body | form fields by name; a form with no fields is no body |
+| a body with neither a schema nor an example | no body |
 
 A server URL with variables (`https://{env}.example.com`) gets each variable's default, or
-`{{env}}` when it has none.
+`{{env}}` when it has none. A relative server (`/api/v3`), or no server at all, gets
+`{{baseUrl}}` in front (`{{baseUrl}}/api/v3/pet`), so the requests can be sent once an
+environment sets `baseUrl`.
+
+**Bodies built from the schema.** Most specs describe bodies by schema rather than by example.
+For each part of the schema, SnapRQ uses its `example`, else its `default`, else its first `enum`
+value, else a placeholder by type: `"string"` (or a value that fits its `format`, such as a date
+or an email), `0`, `false`, a list with one item, or an object with its properties. It follows
+`$ref`s, merges `allOf`, takes the first of `oneOf` / `anyOf`, leaves out `readOnly` properties,
+and stops where a schema refers back to itself. Petstore's `PUT /pet` becomes
+`{"id": 10, "name": "doggie", "category": {"id": 1, "name": "Dogs"}, "photoUrls": ["string"], …}`.
+
+**Tested against real specs.** `backend/importengine/testdata/real` holds published specs:
+Swagger 2.0 (Petstore, Docker Engine), OpenAPI 3.0 (Petstore v3, Stripe) and OpenAPI 3.1
+(GitHub's REST API, 1,288 operations). The tests check every operation becomes one request
+that can be sent, with no empty bodies or forms, and that export reads back the same.
 
 Every request also gets an **item ID**: its method and path, such as `GET /pets/{id}`. That is how
 the same request is recognised the next time the spec is read.
