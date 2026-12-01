@@ -4,7 +4,10 @@
 //
 //   build/appicon.png, build/darwin/dmg-file-icon.png
 //       1024 px, the logo on Apple's icon grid: an 824 px rounded square
-//       centred on a transparent canvas, as macOS, Windows and Linux show it.
+//       centred on a transparent canvas, as macOS shows it.
+//   build/appicon-filled.png
+//       1024 px, the rounded square filling the canvas, as Windows and Linux
+//       icons do; the .ico and the Linux icon are made from it.
 //   build/appicon.icon/Assets/snaprq-logo.svg
 //       the mark alone, for Icon Composer (macOS 26): the icon's fill is the
 //       logo's background, and macOS draws the shape and glass itself.
@@ -23,13 +26,22 @@ const root = join(dirname(fileURLToPath(import.meta.url)), '..');
 const { chromium } = createRequire(join(root, 'frontend', 'package.json'))('@playwright/test');
 
 const CANVAS = 1024;
-const PLATE = 824; // Apple's macOS icon grid: the shape inside a 1024 canvas
+
+// Apple's macOS icon grid: the shape inside a 1024 canvas. The mark keeps
+// MARK_MARGIN to the plate's edges, so the rounded corners (which reach about
+// 54 px in) never cut into it.
+const PLATE = 824;
 const RADIUS = 185.4;
-// The mark keeps this margin to the plate's edges, so the rounded corners
-// (which reach about 54 px in) never cut into it. The mark is measured, so
-// resizing it inside logo.svg doesn't change how big it is in the icon.
 const MARK_MARGIN = 78;
 const MARK_SHARE = (PLATE - 2 * MARK_MARGIN) / PLATE;
+
+// Windows and Linux: the plate fills the canvas, with smaller corners, and the
+// mark takes FILLED_MARK_SHARE of its width.
+const FILLED_RADIUS = 123;
+const FILLED_MARK_SHARE = 0.85;
+
+// The mark is measured, so resizing it inside logo.svg doesn't change how big
+// it is in the icons.
 
 const logo = readFileSync(join(root, 'design', 'logo.svg'), 'utf8')
   .replace(/<\?xml[^>]*>\s*/, '')
@@ -54,13 +66,13 @@ async function markFraction(page) {
   });
 }
 
-async function renderPlate(page, out, logoSize) {
+async function renderPlate(page, out, { plate, radius, logoSize }) {
   await page.setViewportSize({ width: CANVAS, height: CANVAS });
-  const inset = (CANVAS - PLATE) / 2;
+  const inset = (CANVAS - plate) / 2;
   await page.setContent(`<!doctype html><html><body style="margin:0;background:transparent">
     <div id="icon" style="position:relative;width:${CANVAS}px;height:${CANVAS}px">
-      <div style="position:absolute;left:${inset}px;top:${inset}px;width:${PLATE}px;height:${PLATE}px;
-                  border-radius:${RADIUS}px;overflow:hidden;background:${background[1]};
+      <div style="position:absolute;left:${inset}px;top:${inset}px;width:${plate}px;height:${plate}px;
+                  border-radius:${radius}px;overflow:hidden;background:${background[1]};
                   display:flex;align-items:center;justify-content:center">${sized(logo, logoSize)}</div>
     </div></body></html>`);
   await page.locator('#icon').screenshot({ path: out, omitBackground: true });
@@ -77,9 +89,11 @@ const browser = await chromium.launch();
 try {
   const page = await browser.newPage();
   fraction = await markFraction(page);
-  const logoSize = (PLATE * MARK_SHARE) / fraction;
-  await renderPlate(page, join(root, 'build', 'appicon.png'), logoSize);
-  await renderPlate(page, join(root, 'build', 'darwin', 'dmg-file-icon.png'), logoSize);
+  const mac = { plate: PLATE, radius: RADIUS, logoSize: (PLATE * MARK_SHARE) / fraction };
+  await renderPlate(page, join(root, 'build', 'appicon.png'), mac);
+  await renderPlate(page, join(root, 'build', 'darwin', 'dmg-file-icon.png'), mac);
+  const filled = { plate: CANVAS, radius: FILLED_RADIUS, logoSize: (CANVAS * FILLED_MARK_SHARE) / fraction };
+  await renderPlate(page, join(root, 'build', 'appicon-filled.png'), filled);
 } finally {
   await browser.close();
 }
