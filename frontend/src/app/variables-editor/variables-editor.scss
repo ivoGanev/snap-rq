@@ -116,69 +116,6 @@
   border-color: var(--selected-border);
 }
 
-.variables-toolbar {
-  flex: 0 0 auto;
-  display: flex;
-  align-items: center;
-  gap: var(--s-2);
-}
-
-.variables-order {
-  display: inline-flex;
-  gap: 2px;
-  padding: 2px;
-  border: 1px solid var(--glass-border);
-  border-radius: var(--radius);
-}
-
-.variables-tool {
-  display: inline-flex;
-  align-items: center;
-  justify-content: center;
-  width: 30px;
-  height: 30px;
-  padding: 0;
-  color: var(--muted);
-  background: transparent;
-  border: none;
-  border-radius: 6px;
-  cursor: pointer;
-  transition:
-    color 0.15s ease,
-    background 0.15s ease;
-  --wails-draggable: no-drag;
-}
-
-.variables-tool svg {
-  width: 18px;
-  height: 18px;
-  fill: currentColor;
-}
-
-.variables-tool:hover {
-  color: var(--text);
-  background: var(--hover-bg);
-}
-
-.variables-tool.is-active {
-  color: var(--accent);
-  background: var(--glass-strong);
-}
-
-.variables-tool--add {
-  width: 34px;
-  height: 34px;
-  color: var(--on-accent);
-  background: var(--grad);
-  border-radius: var(--radius);
-  @include btn.btn-primary;
-}
-
-.variables-tool--add:hover {
-  color: var(--on-accent);
-  background: var(--grad);
-}
-
 .variables-table-wrapper {
   flex: 1 1 auto;
   overflow: auto;
@@ -195,43 +132,70 @@
   font-size: 0.875rem;
 }
 
-.variables-header {
+// The toolbar is the table's sticky top row.
+.variables-toolbar {
   position: sticky;
   top: 0;
   z-index: 10;
-  padding: var(--s-2) var(--s-3);
-  text-align: left;
-  font-weight: 700;
-  color: var(--text);
+  padding: var(--s-1) var(--s-2);
   background: var(--surface-solid);
   border-bottom: 1px solid var(--glass-border);
-  user-select: none;
-  white-space: nowrap;
 }
 
-.variables-header--handle {
-  width: 28px;
+.variables-toolbar-inner {
+  display: flex;
+  align-items: center;
+  gap: var(--s-2);
+}
+
+.variables-order {
+  display: inline-flex;
+  gap: 2px;
+}
+
+.add-button {
+  flex: 0 0 auto;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  width: 30px;
+  height: 30px;
   padding: 0;
+  color: var(--muted);
+  background: transparent;
+  border: none;
+  border-radius: 6px;
+  cursor: pointer;
+  transition:
+    background 0.12s ease,
+    color 0.12s ease;
+  --wails-draggable: no-drag;
 }
 
-.variables-header--key {
+.add-button svg {
+  width: 17px;
+  height: 17px;
+}
+
+.add-button:hover {
+  color: var(--text);
+  background: var(--hover-highlight);
+}
+
+.add-button.is-active {
+  color: var(--accent);
+}
+
+.variables-col--handle {
+  width: 28px;
+}
+
+.variables-col--key {
   width: 38%;
 }
 
-.variables-header--action {
+.variables-col--action {
   width: 64px;
-}
-
-.variables-row {
-  transition: background 0.15s ease;
-}
-
-.variables-row:nth-child(even) {
-  background: var(--row-even-bg);
-}
-
-.variables-row:hover {
-  background: var(--hover-bg);
 }
 
 .variables-cell--handle {
@@ -262,17 +226,33 @@
   opacity: 1;
 }
 
+// The dragged row is lifted out of the table, so it lays out its own columns.
 .variables-row.cdk-drag-preview {
+  display: table;
+  table-layout: fixed;
   background: var(--surface-solid);
   box-shadow: 0 8px 24px var(--shadow);
+
+  .variables-cell--handle {
+    width: 28px;
+  }
+
+  .variables-cell--key {
+    width: 38%;
+  }
+
+  .variables-cell--action {
+    width: 64px;
+  }
 }
 
 .variables-row.cdk-drag-placeholder {
   opacity: 0.3;
 }
 
-.cdk-drop-list-dragging .variables-row:not(.cdk-drag-placeholder) {
-  transition: transform 0.2s ease;
+// The dragged row follows the pointer untouched; only the rows it passes slide.
+.cdk-drop-list-dragging .variables-row:not(.cdk-drag-placeholder, .cdk-drag-preview) {
+  transition: transform 0.1s ease-out;
 }
 
 .variables-cell {
@@ -414,7 +394,7 @@
 
 .variables-input {
   width: 100%;
-  padding: var(--s-2) var(--s-3);
+  padding: 4px var(--s-3);
   background: transparent;
   border: none;
   color: var(--text);

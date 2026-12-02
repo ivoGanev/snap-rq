@@ -83,59 +83,54 @@
         </div>
       }
 
-      <div class="variables-toolbar">
-        <button
-          class="variables-tool variables-tool--add"
-          type="button"
-          aria-label="Add variable"
-          title="Add variable"
-          (click)="addVariable()"
-        >
-          <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M19 13h-6v6h-2v-6H5v-2h6V5h2v6h6v2z" /></svg>
-        </button>
-        <div class="variables-order" role="group" aria-label="Order">
-          <button
-            class="variables-tool"
-            type="button"
-            aria-label="Your order"
-            title="Your order: drag rows to arrange them"
-            [class.is-active]="order() === 'user'"
-            [attr.aria-pressed]="order() === 'user'"
-            (click)="setOrder('user')"
-          >
-            <svg viewBox="0 0 24 24" aria-hidden="true">
-              <path
-                d="M11 18c0 1.1-.9 2-2 2s-2-.9-2-2 .9-2 2-2 2 .9 2 2zm-2-8c-1.1 0-2 .9-2 2s.9 2 2 2 2-.9 2-2-.9-2-2-2zm0-6c-1.1 0-2 .9-2 2s.9 2 2 2 2-.9 2-2-.9-2-2-2zm6 4c1.1 0 2-.9 2-2s-.9-2-2-2-2 .9-2 2 .9 2 2 2zm0 2c-1.1 0-2 .9-2 2s.9 2 2 2 2-.9 2-2-.9-2-2-2zm0 6c-1.1 0-2 .9-2 2s.9 2 2 2 2-.9 2-2-.9-2-2-2z"
-              />
-            </svg>
-          </button>
-          <button
-            class="variables-tool"
-            type="button"
-            aria-label="Order by key"
-            title="Order by key, A to Z"
-            [class.is-active]="order() === 'key'"
-            [attr.aria-pressed]="order() === 'key'"
-            (click)="setOrder('key')"
-          >
-            <svg viewBox="0 0 24 24" aria-hidden="true">
-              <path
-                d="M14.94 4.66h-4.72l2.36-2.36zm-4.69 14.71h4.66l-2.33 2.33zM6.1 6.27L1.6 17.73h1.84l.92-2.45h5.11l.92 2.45h1.84L7.74 6.27H6.1zm-1.13 7.37l1.94-5.18 1.94 5.18H4.97zm10.76 2.5h6.12v1.59h-8.53v-1.29l5.92-8.56h-5.88v-1.6h8.3v1.26l-5.93 8.6z"
-              />
-            </svg>
-          </button>
-        </div>
-      </div>
-
-      <!-- Variables table -->
       <div class="variables-table-wrapper">
         <table class="variables-table">
+          <colgroup>
+            <col class="variables-col--handle" />
+            <col class="variables-col--key" />
+            <col />
+            <col class="variables-col--action" />
+          </colgroup>
           <thead>
             <tr>
-              <th class="variables-header variables-header--handle" aria-hidden="true"></th>
-              <th class="variables-header variables-header--key">Key</th>
-              <th class="variables-header variables-header--value">Value</th>
-              <th class="variables-header variables-header--action" aria-hidden="true"></th>
+              <th class="variables-toolbar" colspan="4">
+                <div class="variables-toolbar-inner">
+                  <button class="add-button" type="button" aria-label="Add variable" title="Add variable" (click)="addVariable()">
+                    <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true">
+                      <circle cx="12" cy="12" r="9" />
+                      <path d="M12 8v8M8 12h8" />
+                    </svg>
+                  </button>
+                  <div class="variables-order" role="group" aria-label="Order">
+                    <button
+                      class="add-button"
+                      type="button"
+                      aria-label="Your order"
+                      title="Your order: drag rows to arrange them"
+                      [class.is-active]="order() === 'user'"
+                      [attr.aria-pressed]="order() === 'user'"
+                      (click)="setOrder('user')"
+                    >
+                      <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                        <path d="M4 7h9M4 12h9M4 17h9M18 5v14M15.5 7.5 18 5l2.5 2.5M15.5 16.5 18 19l2.5-2.5" />
+                      </svg>
+                    </button>
+                    <button
+                      class="add-button"
+                      type="button"
+                      aria-label="Order by key"
+                      title="Order by key, A to Z"
+                      [class.is-active]="order() === 'key'"
+                      [attr.aria-pressed]="order() === 'key'"
+                      (click)="setOrder('key')"
+                    >
+                      <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                        <path d="M3.5 11 6.5 3l3 8M4.6 8.2h3.8M4 14h5l-5 7h5M17 4v16M14 17l3 3 3-3" />
+                      </svg>
+                    </button>
+                  </div>
+                </div>
+              </th>
             </tr>
           </thead>
           <tbody cdkDropList [cdkDropListData]="variables()" [cdkDropListDisabled]="order() !== 'user'" (cdkDropListDropped)="drop($event)">
