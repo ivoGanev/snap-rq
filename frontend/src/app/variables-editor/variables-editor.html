@@ -324,6 +324,7 @@
           aria-orientation="vertical"
           aria-label="Resize the key column"
           [style.left.px]="rulerLeft()"
+          [style.top.px]="rulerTop()"
           (pointerdown)="startResize($event)"
           (pointermove)="resize($event)"
           (pointerup)="endResize($event)"

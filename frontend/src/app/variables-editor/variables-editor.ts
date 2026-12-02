@@ -24,8 +24,8 @@ import { SecretsApiService } from '../core/services/secrets.service';
 import { RecoveryKeyDialog } from '../dialogs/recovery-key-dialog/recovery-key-dialog';
 import { isValidVariableName, variableNameError } from '../core/models/environment-context';
 
-const KEY_WIDTH_KEY = 'snaprq.variables.keyWidth';
-const DEFAULT_KEY_WIDTH = 25;
+const KEY_WIDTH_KEY = 'snaprq.variables.keyColumn';
+const DEFAULT_KEY_WIDTH = 100 / 3;
 const MIN_KEY_WIDTH = 15;
 const MAX_KEY_WIDTH = 70;
 /** Width of the drag handle column, as in the stylesheet. */
@@ -65,7 +65,8 @@ export class VariablesEditor {
   /** The key column's share of the table, in percent; the ruler between key and value resizes it. */
   protected readonly keyWidth = signal(storedKeyWidth());
   private readonly table = viewChild.required<ElementRef<HTMLTableElement>>('table');
-  private readonly tableBox = signal({ left: 0, width: 0, frameLeft: 0 });
+  private readonly tableBox = signal({ left: 0, width: 0, frameLeft: 0, headHeight: 0 });
+  protected readonly rulerTop = computed(() => this.tableBox().headHeight + 1);
   protected readonly rulerLeft = computed(() => {
     const box = this.tableBox();
     return box.left - box.frameLeft + HANDLE_COLUMN + (box.width * this.keyWidth()) / 100;
@@ -126,7 +127,7 @@ export class VariablesEditor {
     const table = this.table().nativeElement;
     const box = table.getBoundingClientRect();
     const frame = table.parentElement!.parentElement!.getBoundingClientRect();
-    this.tableBox.set({ left: box.left, width: box.width, frameLeft: frame.left });
+    this.tableBox.set({ left: box.left, width: box.width, frameLeft: frame.left, headHeight: table.tHead!.offsetHeight });
   }
 
   protected startResize(event: PointerEvent): void {
@@ -147,7 +148,7 @@ export class VariablesEditor {
     if (!this.resizing) return;
     this.resizing = false;
     (event.target as HTMLElement).releasePointerCapture(event.pointerId);
-    localStorage.setItem(KEY_WIDTH_KEY, String(Math.round(this.keyWidth() * 10) / 10));
+    localStorage.setItem(KEY_WIDTH_KEY, String(this.keyWidth()));
   }
 
   // ---------- Order ----------

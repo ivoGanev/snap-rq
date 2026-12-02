@@ -152,6 +152,7 @@
 .variables-toolbar-inner {
   display: flex;
   align-items: center;
+  justify-content: flex-end;
   gap: var(--s-2);
 }
 
@@ -204,7 +205,6 @@
 // Sits on the key column's right edge; its 9px is the grab area, the 1px line is drawn inside.
 .column-ruler {
   position: absolute;
-  top: 1px;
   bottom: 1px;
   z-index: 11;
   width: 9px;
@@ -291,10 +291,26 @@
   transition: transform 0.1s ease-out;
 }
 
+.variables-row {
+  transition: background 0.15s ease;
+}
+
+.variables-row:nth-child(even) {
+  background: var(--row-even-bg);
+}
+
+.variables-row:hover {
+  background: var(--hover-bg);
+}
+
 .variables-cell {
   padding: 0;
-  border-bottom: 1px solid var(--glass-border);
   vertical-align: middle;
+}
+
+// The handle column already spaces the key from the row's edge.
+.variables-cell--key .variables-input {
+  padding-left: 0;
 }
 
 .secrets-locked {
@@ -439,9 +455,6 @@
   transition: background 0.15s ease;
 }
 
-.variables-input:focus {
-  background: var(--hover-bg);
-}
 
 .variables-input.is-invalid {
   box-shadow: inset 0 -2px 0 var(--danger-solid);
