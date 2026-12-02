@@ -179,6 +179,7 @@
                           <input
                             #renameInput
                             class="environment-title-input"
+                            spellcheck="false"
                             type="text"
                             name="renameEnvironment"
                             aria-label="Environment name"
@@ -303,6 +304,7 @@
                     <td class="variables-cell variables-cell--key">
                       <input
                         class="variables-input"
+                        spellcheck="false"
                         [class.has-error]="keyError(variable)"
                         type="text"
                         [attr.data-key-of]="variable.id"
@@ -336,6 +338,7 @@
                       @if (!variable.secret) {
                         <input
                           class="variables-input"
+                          spellcheck="false"
                           type="text"
                           [ngModel]="variable.value"
                           (ngModelChange)="updateValue(variable, $event)"
@@ -345,6 +348,7 @@
                           @if (revealed().has(variable.id)) {
                             <input
                               class="variables-input"
+                              spellcheck="false"
                               type="text"
                               aria-label="Secret value"
                               [value]="revealed().get(variable.id)"
@@ -354,6 +358,7 @@
                             <!-- Write-only: typing replaces the secret, leaving it untouched keeps it. -->
                             <input
                               class="variables-input secret-input"
+                              spellcheck="false"
                               type="password"
                               autocomplete="off"
                               aria-label="Secret value"

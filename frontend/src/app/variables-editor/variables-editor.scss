@@ -15,7 +15,6 @@
   --title-row: 56px;
   --header-row: 40px;
   --row: 30px;
-  --block-radius: 8px;
   // The surface colour is slightly translucent; doubled, rows scrolling under the
   // sticky header and add row don't show through.
   --sticky-bg: linear-gradient(var(--surface-solid), var(--surface-solid)), var(--surface-solid);
@@ -220,7 +219,6 @@
   height: var(--header-row);
   padding: 0 var(--s-2) 0 0;
   background: var(--sticky-bg);
-  border-bottom: 1px solid var(--glass-border);
 }
 
 .variables-toolbar-inner {
@@ -246,7 +244,10 @@
   border-radius: 4px;
 }
 
+// Default is plain text, the others a button: one line height centres both alike.
 .environment-title {
+  display: block;
+  line-height: 26px;
   overflow: hidden;
   text-align: left;
   text-overflow: ellipsis;
@@ -376,7 +377,7 @@
   transition: transform 0.1s ease-out;
 }
 
-// Tinted per cell, not per row, so the last row's rounded corners clip the tint.
+// Tinted per cell, not per row, so the gap between key and value stays clear.
 .variables-row > .variables-cell {
   background-color: var(--row-a);
 }
@@ -616,34 +617,10 @@
   background: var(--sticky-bg);
 }
 
-// The rows form one rounded block: the add row rounds its top, the last row its bottom.
-.variables-add-row,
-.variables-add {
-  border-radius: var(--block-radius) var(--block-radius) 0 0;
-}
-
-.variables-row:last-child .variables-cell:first-child {
-  border-bottom-left-radius: var(--block-radius);
-}
-
-.variables-row:last-child .variables-cell:last-child {
-  border-bottom-right-radius: var(--block-radius);
-}
-
-// A dotted line between key and value. As its own box it lands on whole pixels;
-// a line at the column's fractional edge went missing on some rows.
+// A gap between key and value: the value cell's tint stops short of its edge.
 .variables-cell--value {
-  position: relative;
-}
-
-.variables-cell--value::before {
-  content: '';
-  position: absolute;
-  top: 0;
-  bottom: 0;
-  left: 0;
-  border-left: 1px dotted color-mix(in srgb, var(--text) 30%, transparent);
-  pointer-events: none;
+  border-left: 6px solid transparent;
+  background-clip: padding-box;
 }
 
 .variables-add {
