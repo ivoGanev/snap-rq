@@ -38,64 +38,49 @@
               (keydown.enter)="selectEnvironment(env)"
               (dblclick)="active && startRename(env)"
             >
-              @if (renamingId() === env.id) {
-                <input
-                  #renameInput
-                  class="environment-item-input"
-                  type="text"
-                  name="renameEnvironment"
-                  aria-label="Environment name"
-                  [ngModel]="renameValue()"
-                  (ngModelChange)="renameValue.set($event)"
-                  (keydown.enter)="saveRename(env)"
-                  (keydown.escape)="cancelRename(); $event.stopPropagation()"
-                  (blur)="saveRename(env)"
-                />
-              } @else {
-                <span class="environment-item-name" [title]="env.name">{{ env.name }}</span>
-                @if (active && !isDefaultEnvironment(env)) {
-                  <button
-                    class="environment-item-action"
-                    type="button"
-                    aria-label="Rename environment"
-                    title="Rename"
-                    (click)="startRename(env); $event.stopPropagation()"
+              <span class="environment-item-name" [title]="env.name">{{ env.name }}</span>
+              @if (active && !isDefaultEnvironment(env)) {
+                <button
+                  class="environment-item-action"
+                  type="button"
+                  aria-label="Rename environment"
+                  title="Rename"
+                  (click)="startRename(env); $event.stopPropagation()"
+                >
+                  <svg
+                    viewBox="0 0 24 24"
+                    fill="none"
+                    stroke="currentColor"
+                    stroke-width="2"
+                    stroke-linecap="round"
+                    stroke-linejoin="round"
+                    aria-hidden="true"
                   >
-                    <svg
-                      viewBox="0 0 24 24"
-                      fill="none"
-                      stroke="currentColor"
-                      stroke-width="2"
-                      stroke-linecap="round"
-                      stroke-linejoin="round"
-                      aria-hidden="true"
-                    >
-                      <path
-                        d="M21.17 6.81a1 1 0 0 0-3.99-3.99L3.84 16.17a2 2 0 0 0-.5.83l-1.32 4.35a.5.5 0 0 0 .62.62l4.35-1.32a2 2 0 0 0 .83-.5z"
-                      />
-                      <path d="m15 5 4 4" />
-                    </svg>
-                  </button>
-                  <button
-                    class="environment-item-action environment-item-action--delete"
-                    type="button"
-                    aria-label="Delete environment"
-                    title="Delete"
-                    (click)="promptDeleteEnvironment(env, $event)"
+                    <path
+                      d="M21.17 6.81a1 1 0 0 0-3.99-3.99L3.84 16.17a2 2 0 0 0-.5.83l-1.32 4.35a.5.5 0 0 0 .62.62l4.35-1.32a2 2 0 0 0 .83-.5z"
+                    />
+                    <path d="m15 5 4 4" />
+                  </svg>
+                </button>
+                <button
+                  class="environment-item-action environment-item-action--delete"
+                  type="button"
+                  aria-label="Delete environment"
+                  title="Delete"
+                  (click)="promptDeleteEnvironment(env, $event)"
+                >
+                  <svg
+                    viewBox="0 0 24 24"
+                    fill="none"
+                    stroke="currentColor"
+                    stroke-width="2.5"
+                    stroke-linecap="round"
+                    aria-hidden="true"
                   >
-                    <svg
-                      viewBox="0 0 24 24"
-                      fill="none"
-                      stroke="currentColor"
-                      stroke-width="2.5"
-                      stroke-linecap="round"
-                      aria-hidden="true"
-                    >
-                      <line x1="6" y1="6" x2="18" y2="18" />
-                      <line x1="18" y1="6" x2="6" y2="18" />
-                    </svg>
-                  </button>
-                }
+                    <line x1="6" y1="6" x2="18" y2="18" />
+                    <line x1="18" y1="6" x2="6" y2="18" />
+                  </svg>
+                </button>
               }
             </div>
           }
@@ -187,10 +172,35 @@
               <thead>
                 <tr>
                   <th class="variables-toolbar" aria-hidden="true"></th>
-                  <th class="variables-toolbar variables-label variables-label--key">Key</th>
-                  <th class="variables-toolbar" colspan="2">
+                  <th class="variables-toolbar" colspan="3">
                     <div class="variables-toolbar-inner">
-                      <span class="variables-label variables-label--value">Value</span>
+                      @if (state.selectedEnvironment(); as env) {
+                        @if (renamingId() === env.id) {
+                          <input
+                            #renameInput
+                            class="environment-title-input"
+                            type="text"
+                            name="renameEnvironment"
+                            aria-label="Environment name"
+                            [ngModel]="renameValue()"
+                            (ngModelChange)="renameValue.set($event)"
+                            (keydown.enter)="saveRename(env)"
+                            (keydown.escape)="cancelRename(); $event.stopPropagation()"
+                            (blur)="saveRename(env)"
+                          />
+                        } @else if (isDefaultEnvironment(env)) {
+                          <span class="environment-title" [title]="env.name">{{ env.name }}</span>
+                        } @else {
+                          <button
+                            class="environment-title is-renamable"
+                            type="button"
+                            title="Rename"
+                            (click)="startRename(env)"
+                          >
+                            {{ env.name }}
+                          </button>
+                        }
+                      }
                       <button
                         class="add-button"
                         type="button"
@@ -421,6 +431,31 @@
                   </tr>
                 }
               </tbody>
+              <tfoot>
+                <tr>
+                  <td class="variables-add-row" colspan="4">
+                    <button
+                      class="add-button"
+                      type="button"
+                      aria-label="Add variable"
+                      title="Add variable"
+                      (click)="addVariable()"
+                    >
+                      <svg
+                        viewBox="0 0 24 24"
+                        fill="none"
+                        stroke="currentColor"
+                        stroke-width="2"
+                        stroke-linecap="round"
+                        aria-hidden="true"
+                      >
+                        <circle cx="12" cy="12" r="9" />
+                        <path d="M12 8v8M8 12h8" />
+                      </svg>
+                    </button>
+                  </td>
+                </tr>
+              </tfoot>
             </table>
           </div>
           <div

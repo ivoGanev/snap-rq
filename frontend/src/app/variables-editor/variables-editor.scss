@@ -14,6 +14,7 @@
 .variables-editor-body {
   --title-row: 56px;
   --header-row: 40px;
+  --row: 30px;
   flex: 1 1 auto;
   display: flex;
   min-height: 0;
@@ -78,7 +79,7 @@
   display: flex;
   align-items: center;
   gap: 2px;
-  height: 32px;
+  height: var(--row);
   padding: 0 var(--s-2) 0 var(--s-4);
   font-size: 0.8125rem;
   font-weight: 600;
@@ -219,17 +220,48 @@
   gap: var(--s-2);
 }
 
-// Lined up with the text in the cells below.
-.variables-label {
-  font-size: 0.75rem;
-  font-weight: 600;
-  color: var(--muted);
+// The selected environment heads the table; clicking it renames it in place.
+.environment-title {
+  flex: 1 1 auto;
+  min-width: 0;
+  margin-left: -6px;
+  padding: 3px 6px;
+  overflow: hidden;
+  font: inherit;
+  font-size: 0.875rem;
+  font-weight: 700;
+  color: var(--text);
   text-align: left;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  background: transparent;
+  border: none;
+  border-radius: 4px;
 }
 
-.variables-label--value {
+.environment-title.is-renamable {
+  cursor: text;
+  --wails-draggable: no-drag;
+}
+
+.environment-title.is-renamable:hover {
+  background: var(--hover-bg);
+}
+
+.environment-title-input {
   flex: 1 1 auto;
-  padding-left: var(--s-3);
+  min-width: 0;
+  max-width: 360px;
+  margin-left: -6px;
+  padding: 3px 6px;
+  font: inherit;
+  font-size: 0.875rem;
+  font-weight: 700;
+  color: var(--text);
+  background: var(--input-bg);
+  border: 1px solid var(--selected-border);
+  border-radius: 4px;
+  outline: none;
 }
 
 .variables-order {
@@ -521,7 +553,8 @@
 
 .variables-input {
   width: 100%;
-  padding: 4px var(--s-3);
+  height: var(--row);
+  padding: 0 var(--s-3);
   background: transparent;
   border: none;
   color: var(--text);
@@ -591,6 +624,12 @@
 .row-delete:hover {
   color: var(--danger-text);
   background: var(--danger-bg);
+}
+
+// Lines the add button up with the keys above it.
+.variables-add-row {
+  height: var(--row);
+  padding: 0 0 0 21px;
 }
 
 .variables-empty {
