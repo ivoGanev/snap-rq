@@ -1,8 +1,9 @@
 @use '../../styles/buttons' as btn;
 
 .variables-editor {
-  width: min(720px, calc(100vw - 2 * var(--s-4)));
-  height: min(720px, calc(100vh - 2 * var(--s-4)));
+  width: min(1000px, calc(100vw - 2 * var(--s-4)));
+  height: calc(100dvh - 2 * var(--s-4));
+  max-height: none;
   display: flex;
   flex-direction: column;
   overflow: hidden;
@@ -118,21 +119,64 @@
 .variables-toolbar {
   flex: 0 0 auto;
   display: flex;
-  justify-content: flex-start;
+  align-items: center;
+  gap: var(--s-2);
 }
 
-.variable-add-button {
-  padding: var(--btn-pad-md);
-  font-size: 0.8125rem;
-  font-weight: 700;
+.variables-order {
+  display: inline-flex;
+  gap: 2px;
+  padding: 2px;
+  border: 1px solid var(--glass-border);
+  border-radius: var(--radius);
+}
+
+.variables-tool {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 30px;
+  height: 30px;
+  padding: 0;
+  color: var(--muted);
+  background: transparent;
+  border: none;
+  border-radius: 6px;
+  cursor: pointer;
+  transition:
+    color 0.15s ease,
+    background 0.15s ease;
+  --wails-draggable: no-drag;
+}
+
+.variables-tool svg {
+  width: 18px;
+  height: 18px;
+  fill: currentColor;
+}
+
+.variables-tool:hover {
+  color: var(--text);
+  background: var(--hover-bg);
+}
+
+.variables-tool.is-active {
+  color: var(--accent);
+  background: var(--glass-strong);
+}
+
+.variables-tool--add {
+  width: 34px;
+  height: 34px;
   color: var(--on-accent);
   background: var(--grad);
-  border: none;
   border-radius: var(--radius);
-  cursor: pointer;
-  transition: filter 0.15s ease;
-  --wails-draggable: no-drag;
   @include btn.btn-primary;
+}
+
+.variables-tool--add:hover {
+  color: var(--on-accent);
+  background: var(--grad);
 }
 
 .variables-table-wrapper {
@@ -161,39 +205,21 @@
   color: var(--text);
   background: var(--surface-solid);
   border-bottom: 1px solid var(--glass-border);
-  cursor: pointer;
   user-select: none;
   white-space: nowrap;
-  --wails-draggable: no-drag;
 }
 
-.variables-header:hover {
-  background: var(--glass-strong);
+.variables-header--handle {
+  width: 28px;
+  padding: 0;
 }
 
 .variables-header--key {
-  width: 40%;
-}
-
-.variables-header--value {
-  width: 52%;
+  width: 38%;
 }
 
 .variables-header--action {
-  width: 8%;
-}
-
-.sort-arrow {
-  display: inline-block;
-  margin-left: 6px;
-  font-size: 0.6875rem;
-  color: var(--muted);
-  vertical-align: middle;
-  transition: color 0.15s ease;
-}
-
-.variables-header.is-sorted .sort-arrow {
-  color: var(--accent);
+  width: 64px;
 }
 
 .variables-row {
@@ -206,6 +232,47 @@
 
 .variables-row:hover {
   background: var(--hover-bg);
+}
+
+.variables-cell--handle {
+  text-align: center;
+}
+
+.row-handle {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 20px;
+  height: 24px;
+  color: var(--muted);
+  cursor: grab;
+  opacity: 0;
+  transition: opacity 0.15s ease;
+  --wails-draggable: no-drag;
+}
+
+.row-handle svg {
+  width: 16px;
+  height: 16px;
+  fill: currentColor;
+}
+
+.variables-row:hover .row-handle,
+.variables-row.cdk-drag-preview .row-handle {
+  opacity: 1;
+}
+
+.variables-row.cdk-drag-preview {
+  background: var(--surface-solid);
+  box-shadow: 0 8px 24px var(--shadow);
+}
+
+.variables-row.cdk-drag-placeholder {
+  opacity: 0.3;
+}
+
+.cdk-drop-list-dragging .variables-row:not(.cdk-drag-placeholder) {
+  transition: transform 0.2s ease;
 }
 
 .variables-cell {

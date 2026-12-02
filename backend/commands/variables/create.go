@@ -11,7 +11,8 @@ import (
 	"snap-rq/backend/models"
 )
 
-// create.go — add one variable to an environment. Undo removes it.
+// create.go — add one variable to an environment, first in the user's order.
+// Undo removes it.
 //
 // The runner keeps an undoable command's input in the undo log, so a secret
 // can't be created with its value: it is created empty and given its value
@@ -52,8 +53,9 @@ func (c Create) Run(input json.RawMessage) (any, error) {
 		return nil, errors.New("create a secret empty, then set its value with variable.update")
 	}
 	result, err := c.tx.Exec(
-		`INSERT INTO environment_variables (environment_id, key, value, secret) VALUES (?, ?, ?, ?)`,
-		in.EnvironmentID, in.Key, in.Value, in.Secret)
+		`INSERT INTO environment_variables (environment_id, key, value, secret, user_sort_order)
+		 VALUES (?, ?, ?, ?, (SELECT COALESCE(MIN(user_sort_order), 0) - 1 FROM environment_variables WHERE environment_id = ?))`,
+		in.EnvironmentID, in.Key, in.Value, in.Secret, in.EnvironmentID)
 	if err != nil {
 		return nil, err
 	}

@@ -21,6 +21,11 @@ func (Delete) Info() commands.Info {
 	return commands.Info{FunctionID: "variable.delete", Label: "Delete Variable"}
 }
 
+type deletedVariable struct {
+	models.EnvironmentVariable
+	UserSortOrder int64 `json:"user_sort_order"`
+}
+
 func (c Delete) Snapshot(input json.RawMessage) (any, error) {
 	var in struct {
 		ID int64 `json:"id"`
@@ -28,10 +33,10 @@ func (c Delete) Snapshot(input json.RawMessage) (any, error) {
 	if err := json.Unmarshal(input, &in); err != nil {
 		return nil, err
 	}
-	var saved models.EnvironmentVariable
+	var saved deletedVariable
 	err := c.tx.QueryRow(
-		`SELECT id, environment_id, key, value, secret FROM environment_variables WHERE id = ?`, in.ID,
-	).Scan(&saved.ID, &saved.EnvironmentID, &saved.Key, &saved.Value, &saved.Secret)
+		`SELECT id, environment_id, key, value, secret, user_sort_order FROM environment_variables WHERE id = ?`, in.ID,
+	).Scan(&saved.ID, &saved.EnvironmentID, &saved.Key, &saved.Value, &saved.Secret, &saved.UserSortOrder)
 	if err != nil {
 		return nil, errors.New("variable not found")
 	}
@@ -59,13 +64,13 @@ func (c Delete) Run(input json.RawMessage) (any, error) {
 }
 
 func (c Delete) Undo(snapshot, _ json.RawMessage) error {
-	var saved models.EnvironmentVariable
+	var saved deletedVariable
 	if err := json.Unmarshal(snapshot, &saved); err != nil {
 		return err
 	}
 	_, err := c.tx.Exec(
-		`INSERT INTO environment_variables (id, environment_id, key, value, secret) VALUES (?, ?, ?, ?, ?)`,
-		saved.ID, saved.EnvironmentID, saved.Key, saved.Value, saved.Secret)
+		`INSERT INTO environment_variables (id, environment_id, key, value, secret, user_sort_order) VALUES (?, ?, ?, ?, ?, ?)`,
+		saved.ID, saved.EnvironmentID, saved.Key, saved.Value, saved.Secret, saved.UserSortOrder)
 	return err
 }
 

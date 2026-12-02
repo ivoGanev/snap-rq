@@ -13,6 +13,11 @@ export interface EnvironmentVariable {
   has_value: boolean;
 }
 
+/** `user` is the order the user drags variables into; `key` is alphabetical. */
+export type VariableOrder = 'user' | 'key';
+
+const ORDER_KEY = 'snaprq.variables.order';
+
 /**
  * The app's typed API for environment variables.
  */
@@ -23,6 +28,7 @@ export class EnvironmentVariableApiService {
   private environmentId: number | null = null;
 
   readonly variables = signal<EnvironmentVariable[]>([]);
+  readonly order = signal<VariableOrder>(localStorage.getItem(ORDER_KEY) === 'key' ? 'key' : 'user');
 
   constructor() {
     this.bus.changesFor('variable').subscribe(() => {
@@ -32,8 +38,22 @@ export class EnvironmentVariableApiService {
 
   async loadForEnvironment(environmentId: number): Promise<void> {
     this.environmentId = environmentId;
-    const all = await this.commands.execute<EnvironmentVariable[]>('variable.list', { environment_id: environmentId });
+    const all = await this.commands.execute<EnvironmentVariable[]>('variable.list', {
+      environment_id: environmentId,
+      order: this.order(),
+    });
     this.variables.set(all ?? []);
+  }
+
+  async setOrder(order: VariableOrder): Promise<void> {
+    this.order.set(order);
+    localStorage.setItem(ORDER_KEY, order);
+    if (this.environmentId) await this.loadForEnvironment(this.environmentId);
+  }
+
+  /** Saves the user's order: the environment's variable ids, first to last. */
+  async reorder(environmentId: number, orderedIds: number[]): Promise<void> {
+    await this.commands.execute('variable.reorder', { environment_id: environmentId, ordered_ids: orderedIds });
   }
 
   /** Adds a plain variable; tick it as secret afterwards to encrypt it. */

@@ -1,6 +1,5 @@
 import {
   Component,
-  computed,
   effect,
   ElementRef,
   inject,
@@ -9,27 +8,26 @@ import {
   viewChild,
 } from '@angular/core';
 import { FormsModule } from '@angular/forms';
+import { CdkDrag, CdkDragHandle, CdkDropList, moveItemInArray, type CdkDragDrop } from '@angular/cdk/drag-drop';
 import { WorkspaceStateService } from '../core/services/workspace-state.service';
 import { EnvironmentApiService, type Environment } from '../core/services/environment.service';
 import {
   EnvironmentVariableApiService,
   type EnvironmentVariable,
+  type VariableOrder,
 } from '../core/services/environment-variable.service';
 import { ConfirmService } from '../core/services/confirm.service';
 import { SecretsApiService } from '../core/services/secrets.service';
 import { RecoveryKeyDialog } from '../dialogs/recovery-key-dialog/recovery-key-dialog';
 import { isValidVariableName, variableNameError } from '../core/models/environment-context';
 
-type SortColumn = 'key' | 'value';
-type SortDirection = 'asc' | 'desc';
-
 /**
  * Spreadsheet-style editor for environment variables with environment switching,
- * sorting, inline editing, and quick add/delete.
+ * the user's order or key order, inline editing, and quick add/delete.
  */
 @Component({
   selector: 'app-variables-editor',
-  imports: [FormsModule, RecoveryKeyDialog],
+  imports: [FormsModule, RecoveryKeyDialog, CdkDropList, CdkDrag, CdkDragHandle],
   templateUrl: './variables-editor.html',
   styleUrl: './variables-editor.scss',
 })
@@ -41,18 +39,12 @@ export class VariablesEditor {
   protected readonly secretsApi = inject(SecretsApiService);
 
   readonly close = output<void>();
+  private readonly host = inject<ElementRef<HTMLElement>>(ElementRef);
 
   protected readonly environments = this.environmentApi.environments;
   protected readonly variables = this.variableApi.variables;
 
-  readonly sortColumn = signal<SortColumn | null>(null);
-  readonly sortDirection = signal<SortDirection>('asc');
-  /**
-   * Row order as it was when a column header was clicked, by variable id.
-   * Rows only move when the user sorts: renaming or reloading a row while it
-   * is being typed into would move it, and the move takes its focus away.
-   */
-  private readonly sortedIds = signal<readonly number[] | null>(null);
+  protected readonly order = this.variableApi.order;
 
   readonly newEnvironmentInputOpen = signal(false);
   readonly newEnvironmentName = signal('');
@@ -76,26 +68,14 @@ export class VariablesEditor {
   readonly deleteConfirmOpen = signal(false);
   readonly environmentPendingDelete = signal<Environment | null>(null);
 
-  /** The variables in creation order, or in the order the last sort left them; variables added since come last. */
-  readonly sortedVariables = computed<EnvironmentVariable[]>(() => {
-    const vars = this.variables();
-    const ids = this.sortedIds();
-    if (!ids) return vars;
-    const position = new Map(ids.map((id, i) => [id, i]));
-    const at = (v: EnvironmentVariable) => position.get(v.id) ?? ids.length;
-    return [...vars].sort((a, b) => at(a) - at(b));
-  });
-
   constructor() {
     void this.secretsApi.refresh();
 
-    // Another environment starts fresh: secrets hidden again, no typed names, no sort.
+    // Switching environment hides every revealed secret again.
     effect(() => {
       this.state.selectedEnvironment();
       this.revealed.set(new Map());
       this.invalidKeys.set(new Map());
-      this.sortColumn.set(null);
-      this.sortedIds.set(null);
     });
   }
 
@@ -107,23 +87,29 @@ export class VariablesEditor {
     return env.name.toLowerCase() === 'default';
   }
 
-  // ---------- Sorting ----------
+  // ---------- Order ----------
 
-  toggleSort(column: SortColumn): void {
-    if (this.sortColumn() === column) {
-      this.sortDirection.update((d) => (d === 'asc' ? 'desc' : 'asc'));
-    } else {
-      this.sortColumn.set(column);
-      this.sortDirection.set('asc');
-    }
-    const direction = this.sortDirection() === 'asc' ? 1 : -1;
-    const sorted = [...this.variables()].sort((a, b) => a[column].localeCompare(b[column]) * direction);
-    this.sortedIds.set(sorted.map((v) => v.id));
+  protected setOrder(order: VariableOrder): void {
+    void this.variableApi.setOrder(order);
   }
 
-  sortIndicator(column: SortColumn): '' | 'asc' | 'desc' {
-    if (this.sortColumn() !== column) return '';
-    return this.sortDirection();
+  /** Saving a key doesn't reload the list, so in key order a renamed row takes its place once its key is left. */
+  protected keyLeft(): void {
+    const env = this.state.selectedEnvironment();
+    if (env && this.order() === 'key') void this.variableApi.loadForEnvironment(env.id);
+  }
+
+  protected async drop(event: CdkDragDrop<EnvironmentVariable[]>): Promise<void> {
+    const env = this.state.selectedEnvironment();
+    if (!env || event.previousIndex === event.currentIndex) return;
+    const next = [...this.variables()];
+    moveItemInArray(next, event.previousIndex, event.currentIndex);
+    this.variableApi.variables.set(next);
+    try {
+      await this.variableApi.reorder(env.id, next.map((v) => v.id));
+    } catch (err) {
+      console.error(err);
+    }
   }
 
   // ---------- Environment switching ----------
@@ -228,7 +214,8 @@ export class VariablesEditor {
         key: '',
         value: '',
       });
-      this.variableApi.variables.update((list) => [...list, created]);
+      this.variableApi.variables.update((list) => [created, ...list]);
+      setTimeout(() => this.host.nativeElement.querySelector<HTMLInputElement>(`[data-key-of="${created.id}"]`)?.focus());
     } catch (err) {
       console.error(err);
     }
