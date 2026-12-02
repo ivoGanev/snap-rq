@@ -15,6 +15,14 @@
   --title-row: 56px;
   --header-row: 40px;
   --row: 30px;
+  // The surface colour is slightly translucent; doubled, rows scrolling under the
+  // sticky header and add row don't show through.
+  --sticky-bg: linear-gradient(var(--surface-solid), var(--surface-solid)), var(--surface-solid);
+  // Rows stand out from the dialog so their fields read as places to type.
+  --row-a: color-mix(in srgb, var(--text) 4%, transparent);
+  --row-b: color-mix(in srgb, var(--text) 7%, transparent);
+  --row-hover: color-mix(in srgb, var(--text) 10%, transparent);
+  --row-hover-strong: color-mix(in srgb, var(--text) 14%, transparent);
   flex: 1 1 auto;
   display: flex;
   min-height: 0;
@@ -210,7 +218,7 @@
   z-index: 10;
   height: var(--header-row);
   padding: 0 var(--s-2) 0 0;
-  background: var(--surface-solid);
+  background: var(--sticky-bg);
   border-bottom: 1px solid var(--glass-border);
 }
 
@@ -221,22 +229,28 @@
 }
 
 // The selected environment heads the table; clicking it renames it in place.
-.environment-title {
-  flex: 1 1 auto;
+// Name and input share one box, so renaming moves nothing around them.
+.environment-title,
+.environment-title-input {
+  flex: 1 1 0;
   min-width: 0;
-  margin-left: -6px;
-  padding: 3px 6px;
-  overflow: hidden;
+  height: 28px;
+  margin-left: -7px;
+  padding: 0 6px;
   font: inherit;
   font-size: 0.875rem;
   font-weight: 700;
   color: var(--text);
+  border: 1px solid transparent;
+  border-radius: 4px;
+}
+
+.environment-title {
+  overflow: hidden;
   text-align: left;
   text-overflow: ellipsis;
   white-space: nowrap;
   background: transparent;
-  border: none;
-  border-radius: 4px;
 }
 
 .environment-title.is-renamable {
@@ -249,18 +263,8 @@
 }
 
 .environment-title-input {
-  flex: 1 1 auto;
-  min-width: 0;
-  max-width: 360px;
-  margin-left: -6px;
-  padding: 3px 6px;
-  font: inherit;
-  font-size: 0.875rem;
-  font-weight: 700;
-  color: var(--text);
   background: var(--input-bg);
-  border: 1px solid var(--selected-border);
-  border-radius: 4px;
+  border-color: var(--selected-border);
   outline: none;
 }
 
@@ -307,34 +311,7 @@
 }
 
 .variables-col--key {
-  width: var(--key-width);
-}
-
-// Sits on the key column's right edge; its 9px is the grab area, the 1px line is drawn inside.
-.column-ruler {
-  position: absolute;
-  z-index: 11;
-  width: 9px;
-  margin-left: -4px;
-  cursor: col-resize;
-  touch-action: none;
-  --wails-draggable: no-drag;
-}
-
-.column-ruler::after {
-  content: '';
-  position: absolute;
-  top: 0;
-  bottom: 0;
-  left: 4px;
-  width: 1px;
-  background: var(--glass-border);
-  transition: background 0.12s ease;
-}
-
-.column-ruler:hover::after,
-.column-ruler:active::after {
-  background: var(--accent);
+  width: 40%;
 }
 
 .variables-col--action {
@@ -381,7 +358,7 @@
   }
 
   .variables-cell--key {
-    width: var(--key-width);
+    width: 40%;
   }
 
   .variables-cell--action {
@@ -399,15 +376,16 @@
 }
 
 .variables-row {
+  background: var(--row-a);
   transition: background 0.15s ease;
 }
 
 .variables-row:nth-child(even) {
-  background: var(--row-even-bg);
+  background: var(--row-b);
 }
 
 .variables-row:hover {
-  background: var(--hover-bg);
+  background: var(--row-hover);
 }
 
 .variables-cell {
@@ -626,10 +604,46 @@
   background: var(--danger-bg);
 }
 
-// Lines the add button up with the keys above it.
+// Stays under the header while the rows scroll, so adding never needs a scroll
+// to the bottom. It looks like a hovered row.
 .variables-add-row {
+  position: sticky;
+  top: var(--header-row);
+  z-index: 9;
   height: var(--row);
-  padding: 0 0 0 21px;
+  padding: 0;
+  background: var(--sticky-bg);
+}
+
+.variables-add {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 6px;
+  width: 100%;
+  height: var(--row);
+  padding: 0;
+  font: inherit;
+  font-size: 0.8125rem;
+  font-weight: 600;
+  color: var(--muted);
+  background: var(--row-hover);
+  border: none;
+  cursor: pointer;
+  transition:
+    color 0.12s ease,
+    background 0.12s ease;
+  --wails-draggable: no-drag;
+}
+
+.variables-add svg {
+  width: 15px;
+  height: 15px;
+}
+
+.variables-add:hover {
+  color: var(--text);
+  background: var(--row-hover-strong);
 }
 
 .variables-empty {

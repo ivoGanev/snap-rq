@@ -160,9 +160,9 @@
           </div>
         }
 
-        <div class="variables-table-frame" [style.--key-width]="keyWidth() + '%'">
+        <div class="variables-table-frame">
           <div class="variables-table-wrapper">
-            <table class="variables-table" #table>
+            <table class="variables-table">
               <colgroup>
                 <col class="variables-col--handle" />
                 <col class="variables-col--key" />
@@ -201,25 +201,6 @@
                           </button>
                         }
                       }
-                      <button
-                        class="add-button"
-                        type="button"
-                        aria-label="Add variable"
-                        title="Add variable"
-                        (click)="addVariable()"
-                      >
-                        <svg
-                          viewBox="0 0 24 24"
-                          fill="none"
-                          stroke="currentColor"
-                          stroke-width="2"
-                          stroke-linecap="round"
-                          aria-hidden="true"
-                        >
-                          <circle cx="12" cy="12" r="9" />
-                          <path d="M12 8v8M8 12h8" />
-                        </svg>
-                      </button>
                       <div class="variables-order" role="group" aria-label="Order">
                         <button
                           class="add-button"
@@ -269,6 +250,24 @@
                         </button>
                       </div>
                     </div>
+                  </th>
+                </tr>
+                <tr>
+                  <th class="variables-add-row" colspan="4">
+                    <button class="variables-add" type="button" (click)="addVariable()">
+                      Add new key value
+                      <svg
+                        viewBox="0 0 24 24"
+                        fill="none"
+                        stroke="currentColor"
+                        stroke-width="2"
+                        stroke-linecap="round"
+                        aria-hidden="true"
+                      >
+                        <circle cx="12" cy="12" r="9" />
+                        <path d="M12 8v8M8 12h8" />
+                      </svg>
+                    </button>
                   </th>
                 </tr>
               </thead>
@@ -431,46 +430,8 @@
                   </tr>
                 }
               </tbody>
-              <tfoot>
-                <tr>
-                  <td class="variables-add-row" colspan="4">
-                    <button
-                      class="add-button"
-                      type="button"
-                      aria-label="Add variable"
-                      title="Add variable"
-                      (click)="addVariable()"
-                    >
-                      <svg
-                        viewBox="0 0 24 24"
-                        fill="none"
-                        stroke="currentColor"
-                        stroke-width="2"
-                        stroke-linecap="round"
-                        aria-hidden="true"
-                      >
-                        <circle cx="12" cy="12" r="9" />
-                        <path d="M12 8v8M8 12h8" />
-                      </svg>
-                    </button>
-                  </td>
-                </tr>
-              </tfoot>
             </table>
           </div>
-          <div
-            class="column-ruler"
-            role="separator"
-            aria-orientation="vertical"
-            aria-label="Resize the key column"
-            [style.left.px]="rulerLeft()"
-            [style.top.px]="rulerTop()"
-            [style.height.px]="rulerHeight()"
-            (pointerdown)="startResize($event)"
-            (pointermove)="resize($event)"
-            (pointerup)="endResize($event)"
-            (pointercancel)="endResize($event)"
-          ></div>
         </div>
       </div>
     </div>

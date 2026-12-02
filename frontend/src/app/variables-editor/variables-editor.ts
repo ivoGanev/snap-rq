@@ -1,8 +1,5 @@
 import {
-  afterNextRender,
   Component,
-  computed,
-  DestroyRef,
   effect,
   ElementRef,
   inject,
@@ -24,18 +21,6 @@ import { SecretsApiService } from '../core/services/secrets.service';
 import { RecoveryKeyDialog } from '../dialogs/recovery-key-dialog/recovery-key-dialog';
 import { isValidVariableName, variableNameError } from '../core/models/environment-context';
 
-const KEY_WIDTH_KEY = 'snaprq.variables.keyColumn';
-const DEFAULT_KEY_WIDTH = 100 / 3;
-const MIN_KEY_WIDTH = 15;
-const MAX_KEY_WIDTH = 70;
-/** Width of the drag handle column, as in the stylesheet. */
-const HANDLE_COLUMN = 28;
-
-function storedKeyWidth(): number {
-  const stored = Number(localStorage.getItem(KEY_WIDTH_KEY));
-  return stored >= MIN_KEY_WIDTH && stored <= MAX_KEY_WIDTH ? stored : DEFAULT_KEY_WIDTH;
-}
-
 /**
  * Spreadsheet-style editor for environment variables with environment switching,
  * the user's order or key order, inline editing, and quick add/delete.
@@ -55,29 +40,11 @@ export class VariablesEditor {
 
   readonly close = output<void>();
   private readonly host = inject<ElementRef<HTMLElement>>(ElementRef);
-  private readonly destroyRef = inject(DestroyRef);
 
   protected readonly environments = this.environmentApi.environments;
   protected readonly variables = this.variableApi.variables;
 
   protected readonly order = this.variableApi.order;
-
-  /** The key column's share of the table, in percent; the ruler between key and value resizes it. */
-  protected readonly keyWidth = signal(storedKeyWidth());
-  private readonly table = viewChild.required<ElementRef<HTMLTableElement>>('table');
-  private readonly tableBox = signal({ left: 0, width: 0, frameLeft: 0, headHeight: 0, rowsHeight: 0, frameHeight: 0 });
-  protected readonly rulerTop = computed(() => this.tableBox().headHeight);
-  /** Down to the last variable, or the bottom of the frame when the rows scroll past it. */
-  protected readonly rulerHeight = computed(() => {
-    const box = this.tableBox();
-    if (this.variables().length === 0) return 0;
-    return Math.min(box.rowsHeight, box.frameHeight - box.headHeight);
-  });
-  protected readonly rulerLeft = computed(() => {
-    const box = this.tableBox();
-    return box.left - box.frameLeft + HANDLE_COLUMN + (box.width * this.keyWidth()) / 100;
-  });
-  private resizing = false;
 
   protected readonly renamingId = signal<number | null>(null);
   protected readonly renameValue = signal('');
@@ -106,13 +73,6 @@ export class VariablesEditor {
   readonly environmentPendingDelete = signal<Environment | null>(null);
 
   constructor() {
-    // The table narrows when its scrollbar appears, which moves the key column's edge.
-    afterNextRender(() => {
-      const observer = new ResizeObserver(() => this.measureTable());
-      observer.observe(this.table().nativeElement);
-      this.destroyRef.onDestroy(() => observer.disconnect());
-    });
-
     void this.secretsApi.refresh();
 
     // Switching environment hides every revealed secret again.
@@ -125,43 +85,6 @@ export class VariablesEditor {
 
   isDefaultEnvironment(env: Environment): boolean {
     return env.name.toLowerCase() === 'default';
-  }
-
-  // ---------- Key column width ----------
-
-  private measureTable(): void {
-    const table = this.table().nativeElement;
-    const box = table.getBoundingClientRect();
-    const frame = table.parentElement!.parentElement!.getBoundingClientRect();
-    this.tableBox.set({
-      left: box.left,
-      width: box.width,
-      frameLeft: frame.left,
-      headHeight: table.tHead!.offsetHeight,
-      rowsHeight: table.tBodies[0].offsetHeight,
-      frameHeight: frame.height,
-    });
-  }
-
-  protected startResize(event: PointerEvent): void {
-    this.resizing = true;
-    (event.target as HTMLElement).setPointerCapture(event.pointerId);
-    this.measureTable();
-    event.preventDefault();
-  }
-
-  protected resize(event: PointerEvent): void {
-    if (!this.resizing) return;
-    const { left, width } = this.tableBox();
-    const percent = ((event.clientX - left - HANDLE_COLUMN) / width) * 100;
-    this.keyWidth.set(Math.min(MAX_KEY_WIDTH, Math.max(MIN_KEY_WIDTH, percent)));
-  }
-
-  protected endResize(event: PointerEvent): void {
-    if (!this.resizing) return;
-    this.resizing = false;
-    (event.target as HTMLElement).releasePointerCapture(event.pointerId);
-    localStorage.setItem(KEY_WIDTH_KEY, String(this.keyWidth()));
   }
 
   // ---------- Order ----------
