@@ -142,7 +142,7 @@
   position: sticky;
   top: 0;
   z-index: 10;
-  padding: var(--s-1) var(--s-2);
+  padding: var(--s-1) var(--s-2) var(--s-1) 0;
   background: var(--surface-solid);
   border-bottom: 1px solid var(--glass-border);
 }
@@ -150,8 +150,20 @@
 .variables-toolbar-inner {
   display: flex;
   align-items: center;
-  justify-content: flex-end;
   gap: var(--s-2);
+}
+
+// Lined up with the text in the cells below.
+.variables-label {
+  font-size: 0.75rem;
+  font-weight: 600;
+  color: var(--muted);
+  text-align: left;
+}
+
+.variables-label--value {
+  flex: 1 1 auto;
+  padding-left: var(--s-3);
 }
 
 .variables-order {

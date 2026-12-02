@@ -101,8 +101,11 @@
             </colgroup>
             <thead>
               <tr>
-                <th class="variables-toolbar" colspan="4">
+                <th class="variables-toolbar" aria-hidden="true"></th>
+                <th class="variables-toolbar variables-label variables-label--key">Key</th>
+                <th class="variables-toolbar" colspan="2">
                   <div class="variables-toolbar-inner">
+                    <span class="variables-label variables-label--value">Value</span>
                     <button
                       class="add-button"
                       type="button"
@@ -210,7 +213,6 @@
                       type="text"
                       [attr.data-key-of]="variable.id"
                       (blur)="keyLeft()"
-                      placeholder="KEY"
                       [attr.aria-invalid]="!!keyError(variable)"
                       [ngModel]="variable.key"
                       (ngModelChange)="updateKey(variable, $event)"
@@ -224,7 +226,6 @@
                       <input
                         class="variables-input"
                         type="text"
-                        placeholder="Value"
                         [ngModel]="variable.value"
                         (ngModelChange)="updateValue(variable, $event)"
                       />

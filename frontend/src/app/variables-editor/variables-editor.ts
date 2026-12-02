@@ -337,7 +337,7 @@ export class VariablesEditor {
 
   protected secretPlaceholder(variable: EnvironmentVariable): string {
     if (this.focusedSecret() === variable.id) return 'Enter new value…';
-    return variable.has_value ? '••••••••••••' : 'Value';
+    return variable.has_value ? '••••••••••••' : '';
   }
 
   async toggleSecret(variable: EnvironmentVariable): Promise<void> {
