@@ -210,6 +210,7 @@
                       type="text"
                       [attr.data-key-of]="variable.id"
                       (blur)="keyLeft()"
+                      placeholder="KEY"
                       [attr.aria-invalid]="!!keyError(variable)"
                       [ngModel]="variable.key"
                       (ngModelChange)="updateKey(variable, $event)"
@@ -223,6 +224,7 @@
                       <input
                         class="variables-input"
                         type="text"
+                        placeholder="Value"
                         [ngModel]="variable.value"
                         (ngModelChange)="updateValue(variable, $event)"
                       />
