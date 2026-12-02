@@ -15,6 +15,7 @@
   --title-row: 56px;
   --header-row: 40px;
   --row: 30px;
+  --block-radius: 8px;
   // The surface colour is slightly translucent; doubled, rows scrolling under the
   // sticky header and add row don't show through.
   --sticky-bg: linear-gradient(var(--surface-solid), var(--surface-solid)), var(--surface-solid);
@@ -375,17 +376,17 @@
   transition: transform 0.1s ease-out;
 }
 
-.variables-row {
-  background: var(--row-a);
-  transition: background 0.15s ease;
+// Tinted per cell, not per row, so the last row's rounded corners clip the tint.
+.variables-row > .variables-cell {
+  background-color: var(--row-a);
 }
 
-.variables-row:nth-child(even) {
-  background: var(--row-b);
+.variables-row:nth-child(even) > .variables-cell {
+  background-color: var(--row-b);
 }
 
-.variables-row:hover {
-  background: var(--row-hover);
+.variables-row:hover > .variables-cell {
+  background-color: var(--row-hover);
 }
 
 .variables-cell {
@@ -613,6 +614,36 @@
   height: var(--row);
   padding: 0;
   background: var(--sticky-bg);
+}
+
+// The rows form one rounded block: the add row rounds its top, the last row its bottom.
+.variables-add-row,
+.variables-add {
+  border-radius: var(--block-radius) var(--block-radius) 0 0;
+}
+
+.variables-row:last-child .variables-cell:first-child {
+  border-bottom-left-radius: var(--block-radius);
+}
+
+.variables-row:last-child .variables-cell:last-child {
+  border-bottom-right-radius: var(--block-radius);
+}
+
+// A dotted line between key and value. As its own box it lands on whole pixels;
+// a line at the column's fractional edge went missing on some rows.
+.variables-cell--value {
+  position: relative;
+}
+
+.variables-cell--value::before {
+  content: '';
+  position: absolute;
+  top: 0;
+  bottom: 0;
+  left: 0;
+  border-left: 1px dotted color-mix(in srgb, var(--text) 30%, transparent);
+  pointer-events: none;
 }
 
 .variables-add {
