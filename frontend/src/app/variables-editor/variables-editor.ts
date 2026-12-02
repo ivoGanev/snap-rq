@@ -241,10 +241,23 @@ export class VariablesEditor {
         value: '',
       });
       this.variableApi.variables.update((list) => [created, ...list]);
-      setTimeout(() => this.host.nativeElement.querySelector<HTMLInputElement>(`[data-key-of="${created.id}"]`)?.focus());
+      setTimeout(() => this.focusNewKey(created.id));
     } catch (err) {
       console.error(err);
     }
+  }
+
+  /**
+   * Scrolls the new row to just under the sticky header and add row, then puts
+   * the caret in its key. Left to focus(), WebKit scrolls it under them.
+   */
+  private focusNewKey(id: number): void {
+    const input = this.host.nativeElement.querySelector<HTMLInputElement>(`[data-key-of="${id}"]`);
+    const row = input?.closest('tr');
+    const table = row?.closest('table');
+    if (!input || !row || !table?.tHead || !table.parentElement) return;
+    table.parentElement.scrollTop = row.offsetTop - table.tHead.offsetHeight;
+    input.focus({ preventScroll: true });
   }
 
   /** Why the variable's name can't stand, or null. Names already shared are flagged on every copy. */
