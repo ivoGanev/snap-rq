@@ -66,7 +66,7 @@ export class VariablesEditor {
   protected readonly keyWidth = signal(storedKeyWidth());
   private readonly table = viewChild.required<ElementRef<HTMLTableElement>>('table');
   private readonly tableBox = signal({ left: 0, width: 0, frameLeft: 0, headHeight: 0 });
-  protected readonly rulerTop = computed(() => this.tableBox().headHeight + 1);
+  protected readonly rulerTop = computed(() => this.tableBox().headHeight);
   protected readonly rulerLeft = computed(() => {
     const box = this.tableBox();
     return box.left - box.frameLeft + HANDLE_COLUMN + (box.width * this.keyWidth()) / 100;
