@@ -18,11 +18,11 @@
   // The surface colour is slightly translucent; doubled, rows scrolling under the
   // sticky header and add row don't show through.
   --sticky-bg: linear-gradient(var(--surface-solid), var(--surface-solid)), var(--surface-solid);
-  // Rows stand out from the dialog so their fields read as places to type.
-  --row-a: color-mix(in srgb, var(--text) 4%, transparent);
-  --row-b: color-mix(in srgb, var(--text) 7%, transparent);
-  --row-hover: color-mix(in srgb, var(--text) 10%, transparent);
-  --row-hover-strong: color-mix(in srgb, var(--text) 14%, transparent);
+  // One card: an even tint for the variables, faint lines between rows.
+  --card: color-mix(in srgb, var(--text) 5%, transparent);
+  --row-line: color-mix(in srgb, var(--text) 8%, transparent);
+  --row-hover: color-mix(in srgb, var(--text) 9%, transparent);
+  --row-hover-strong: color-mix(in srgb, var(--text) 13%, transparent);
   flex: 1 1 auto;
   display: flex;
   min-height: 0;
@@ -377,13 +377,14 @@
   transition: transform 0.1s ease-out;
 }
 
-// Tinted per cell, not per row, so the gap between key and value stays clear.
+// The line is drawn inside the row, so rows stay as tall as the environment list's.
 .variables-row > .variables-cell {
-  background-color: var(--row-a);
+  background-color: var(--card);
+  box-shadow: inset 0 -1px 0 var(--row-line);
 }
 
-.variables-row:nth-child(even) > .variables-cell {
-  background-color: var(--row-b);
+.variables-row:last-child > .variables-cell {
+  box-shadow: none;
 }
 
 .variables-row:hover > .variables-cell {
@@ -615,12 +616,6 @@
   height: var(--row);
   padding: 0;
   background: var(--sticky-bg);
-}
-
-// A gap between key and value: the value cell's tint stops short of its edge.
-.variables-cell--value {
-  border-left: 6px solid transparent;
-  background-clip: padding-box;
 }
 
 .variables-add {
