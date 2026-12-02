@@ -1,32 +1,11 @@
 <div class="overlay-backdrop" (click)="closeDialog()">
   <div class="overlay-panel variables-editor" (click)="$event.stopPropagation()">
-    <div class="overlay-header variables-editor-header">
-      <h3 class="overlay-title">Environments</h3>
-      <button
-        class="dialog-close"
-        type="button"
-        aria-label="Close"
-        title="Close"
-        (click)="closeDialog()"
-      >
-        <svg
-          viewBox="0 0 24 24"
-          fill="none"
-          stroke="currentColor"
-          stroke-width="2"
-          stroke-linecap="round"
-          aria-hidden="true"
-        >
-          <line x1="6" y1="6" x2="18" y2="18" />
-          <line x1="18" y1="6" x2="6" y2="18" />
-        </svg>
-      </button>
-    </div>
-
     <div class="variables-editor-body">
       <aside class="environment-list">
+        <div class="title-row">
+          <h3 class="overlay-title">Environments</h3>
+        </div>
         <div class="environment-list-header">
-          <span class="environment-list-title">Environments</span>
           <button
             class="add-button"
             type="button"
@@ -141,6 +120,27 @@
       </aside>
 
       <div class="variables-main">
+        <div class="title-row title-row--close">
+          <button
+            class="dialog-close"
+            type="button"
+            aria-label="Close"
+            title="Close"
+            (click)="closeDialog()"
+          >
+            <svg
+              viewBox="0 0 24 24"
+              fill="none"
+              stroke="currentColor"
+              stroke-width="2"
+              stroke-linecap="round"
+              aria-hidden="true"
+            >
+              <line x1="6" y1="6" x2="18" y2="18" />
+              <line x1="18" y1="6" x2="6" y2="18" />
+            </svg>
+          </button>
+        </div>
         <!-- Only secret variables are worth unlocking; cookies alone are cleared automatically. -->
         @if (secretsApi.status()?.state === 'locked' && secretsApi.status()!.secret_variables > 0) {
           <div class="secrets-locked" role="alert">

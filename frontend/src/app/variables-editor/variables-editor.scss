@@ -9,18 +9,26 @@
   overflow: hidden;
 }
 
-.variables-editor-header {
-  flex: 0 0 auto;
-}
-
+// Two columns, environments and variables, divided by one line from top to
+// bottom. Their title rows and their header rows share heights, so they line up.
 .variables-editor-body {
-  // The environment list's header and the table's toolbar row share a height, so their borders line up.
+  --title-row: 56px;
   --header-row: 40px;
   flex: 1 1 auto;
   display: flex;
   min-height: 0;
-  padding: var(--s-3) var(--s-4);
-  gap: var(--s-3);
+}
+
+.title-row {
+  flex: 0 0 var(--title-row);
+  display: flex;
+  align-items: center;
+  padding: 0 var(--s-4);
+}
+
+.title-row--close {
+  justify-content: flex-end;
+  padding: 0;
 }
 
 .variables-main {
@@ -29,13 +37,13 @@
   flex-direction: column;
   min-width: 0;
   min-height: 0;
-  gap: var(--s-3);
+  padding: 0 var(--s-4) var(--s-3) var(--s-3);
 }
 
 // A fixed-width column of same-height rows: long names end in an ellipsis and
 // many environments scroll, so nothing beside the list moves.
 .environment-list {
-  flex: 0 0 180px;
+  flex: 0 0 200px;
   min-width: 0;
   display: flex;
   flex-direction: column;
@@ -47,16 +55,10 @@
   flex: 0 0 auto;
   display: flex;
   align-items: center;
-  justify-content: space-between;
+  justify-content: flex-end;
   height: var(--header-row);
-  padding: 0 var(--s-2) 0 var(--s-3);
+  padding: 0 var(--s-2);
   border-bottom: 1px solid var(--glass-border);
-}
-
-.environment-list-title {
-  font-size: 0.75rem;
-  font-weight: 600;
-  color: var(--muted);
 }
 
 .environment-list-items {
@@ -71,7 +73,7 @@
   align-items: center;
   gap: 2px;
   height: 32px;
-  padding: 0 var(--s-2) 0 var(--s-3);
+  padding: 0 var(--s-2) 0 var(--s-4);
   font-size: 0.8125rem;
   font-weight: 600;
   color: var(--muted);
