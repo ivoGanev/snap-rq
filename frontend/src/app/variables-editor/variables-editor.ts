@@ -240,7 +240,8 @@ export class VariablesEditor {
         key: '',
         value: '',
       });
-      this.variableApi.variables.update((list) => [created, ...list]);
+      // The change event's reload can land before this reply and already list it.
+      this.variableApi.variables.update((list) => (list.some((v) => v.id === created.id) ? list : [created, ...list]));
       setTimeout(() => this.focusNewKey(created.id));
     } catch (err) {
       console.error(err);
