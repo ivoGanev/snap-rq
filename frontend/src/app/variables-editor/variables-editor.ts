@@ -73,6 +73,10 @@ export class VariablesEditor {
   });
   private resizing = false;
 
+  protected readonly renamingId = signal<number | null>(null);
+  protected readonly renameValue = signal('');
+  private readonly renameInput = viewChild<ElementRef<HTMLInputElement>>('renameInput');
+
   readonly newEnvironmentInputOpen = signal(false);
   readonly newEnvironmentName = signal('');
   private readonly newEnvironmentInput = viewChild<ElementRef<HTMLInputElement>>('newEnvInput');
@@ -111,10 +115,6 @@ export class VariablesEditor {
       this.revealed.set(new Map());
       this.invalidKeys.set(new Map());
     });
-  }
-
-  activeEnvironmentName(): string {
-    return this.state.selectedEnvironment()?.name ?? 'None';
   }
 
   isDefaultEnvironment(env: Environment): boolean {
@@ -222,6 +222,32 @@ export class VariablesEditor {
       console.error(err);
     } finally {
       this.state.loading.set(false);
+    }
+  }
+
+  // ---------- Environment rename ----------
+
+  protected startRename(env: Environment): void {
+    if (this.isDefaultEnvironment(env)) return;
+    this.renameValue.set(env.name);
+    this.renamingId.set(env.id);
+    setTimeout(() => this.renameInput()?.nativeElement.select());
+  }
+
+  protected cancelRename(): void {
+    this.renamingId.set(null);
+  }
+
+  protected async saveRename(env: Environment): Promise<void> {
+    // Enter saves, then the input's removal blurs it: only the first call counts.
+    if (this.renamingId() !== env.id) return;
+    this.renamingId.set(null);
+    const name = this.renameValue().trim();
+    if (!name || name === env.name) return;
+    try {
+      await this.environmentApi.update({ ...env, name });
+    } catch (err) {
+      console.error(err);
     }
   }
 

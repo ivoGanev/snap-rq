@@ -62,15 +62,54 @@
   border-color: transparent;
 }
 
-.environment-chip-delete {
+.dialog-close {
   display: inline-flex;
   align-items: center;
   justify-content: center;
+  width: 30px;
+  height: 30px;
+  padding: 0;
+  color: var(--muted);
+  background: transparent;
+  border: none;
+  border-radius: 6px;
+  cursor: pointer;
+  transition:
+    color 0.12s ease,
+    background 0.12s ease;
+  --wails-draggable: no-drag;
+}
+
+.dialog-close svg {
   width: 16px;
   height: 16px;
-  margin-left: 2px;
-  font-size: 0.875rem;
-  font-weight: 700;
+}
+
+.dialog-close:hover {
+  color: var(--text);
+  background: var(--hover-highlight);
+}
+// Rename and delete appear together on hover, set apart from the name by a
+// divider and spacing so a click meant to switch environment doesn't land on them.
+.environment-chip-actions {
+  display: none;
+  align-items: center;
+  gap: 6px;
+  margin-left: 6px;
+  padding-left: 8px;
+  border-left: 1px solid var(--glass-border);
+}
+
+.environment-chip:hover .environment-chip-actions {
+  display: inline-flex;
+}
+
+.environment-chip-action {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 20px;
+  height: 20px;
   color: var(--muted);
   border-radius: 50%;
   transition:
@@ -78,12 +117,19 @@
     background 0.15s ease;
 }
 
-.environment-chip:hover .environment-chip-delete {
-  color: var(--text);
+.environment-chip-action svg {
+  width: 12px;
+  height: 12px;
 }
 
-.environment-chip-delete:hover {
+.environment-chip-action:hover {
+  color: var(--text);
   background: var(--hover-highlight);
+}
+
+.environment-chip-action--delete:hover {
+  color: var(--danger-text);
+  background: var(--danger-bg);
 }
 
 .environment-chip--add {

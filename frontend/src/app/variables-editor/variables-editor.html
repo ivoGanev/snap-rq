@@ -1,31 +1,101 @@
 <div class="overlay-backdrop" (click)="closeDialog()">
   <div class="overlay-panel variables-editor" (click)="$event.stopPropagation()">
     <div class="overlay-header variables-editor-header">
-      <h3 class="overlay-title">Edit variables — {{ activeEnvironmentName() }}</h3>
-      <button class="overlay-close" type="button" (click)="closeDialog()">Close</button>
+      <h3 class="overlay-title">Environments</h3>
+      <button
+        class="dialog-close"
+        type="button"
+        aria-label="Close"
+        title="Close"
+        (click)="closeDialog()"
+      >
+        <svg
+          viewBox="0 0 24 24"
+          fill="none"
+          stroke="currentColor"
+          stroke-width="2"
+          stroke-linecap="round"
+          aria-hidden="true"
+        >
+          <line x1="6" y1="6" x2="18" y2="18" />
+          <line x1="18" y1="6" x2="6" y2="18" />
+        </svg>
+      </button>
     </div>
 
     <div class="variables-editor-body">
       <!-- Environment chips -->
       <div class="environment-chips">
         @for (env of environments(); track env.id) {
-          <button
-            class="environment-chip"
-            [class.is-active]="state.selectedEnvironment()?.id === env.id"
-            type="button"
-            (click)="selectEnvironment(env)"
-          >
-            <span class="environment-chip-name">{{ env.name }}</span>
-            @if (!isDefaultEnvironment(env)) {
-              <span
-                class="environment-chip-delete"
-                (click)="promptDeleteEnvironment(env, $event)"
-                aria-label="Delete environment"
-              >
-                ×
-              </span>
-            }
-          </button>
+          @if (renamingId() === env.id) {
+            <form class="new-environment-form" (submit)="$event.preventDefault()">
+              <input
+                #renameInput
+                class="new-environment-input"
+                type="text"
+                name="renameEnvironment"
+                aria-label="Environment name"
+                [ngModel]="renameValue()"
+                (ngModelChange)="renameValue.set($event)"
+                (keydown.enter)="saveRename(env)"
+                (keydown.escape)="cancelRename(); $event.stopPropagation()"
+                (blur)="saveRename(env)"
+              />
+            </form>
+          } @else {
+            <button
+              class="environment-chip"
+              [class.is-active]="state.selectedEnvironment()?.id === env.id"
+              type="button"
+              (click)="selectEnvironment(env)"
+              (dblclick)="startRename(env)"
+            >
+              <span class="environment-chip-name">{{ env.name }}</span>
+              @if (!isDefaultEnvironment(env)) {
+                <span class="environment-chip-actions">
+                  <span
+                    class="environment-chip-action"
+                    (click)="startRename(env); $event.stopPropagation()"
+                    aria-label="Rename environment"
+                    title="Rename"
+                  >
+                    <svg
+                      viewBox="0 0 24 24"
+                      fill="none"
+                      stroke="currentColor"
+                      stroke-width="2"
+                      stroke-linecap="round"
+                      stroke-linejoin="round"
+                      aria-hidden="true"
+                    >
+                      <path
+                        d="M21.17 6.81a1 1 0 0 0-3.99-3.99L3.84 16.17a2 2 0 0 0-.5.83l-1.32 4.35a.5.5 0 0 0 .62.62l4.35-1.32a2 2 0 0 0 .83-.5z"
+                      />
+                      <path d="m15 5 4 4" />
+                    </svg>
+                  </span>
+                  <span
+                    class="environment-chip-action environment-chip-action--delete"
+                    (click)="promptDeleteEnvironment(env, $event)"
+                    aria-label="Delete environment"
+                    title="Delete"
+                  >
+                    <svg
+                      viewBox="0 0 24 24"
+                      fill="none"
+                      stroke="currentColor"
+                      stroke-width="2.5"
+                      stroke-linecap="round"
+                      aria-hidden="true"
+                    >
+                      <line x1="6" y1="6" x2="18" y2="18" />
+                      <line x1="18" y1="6" x2="6" y2="18" />
+                    </svg>
+                  </span>
+                </span>
+              }
+            </button>
+          }
         }
 
         @if (newEnvironmentInputOpen()) {

@@ -111,9 +111,13 @@ export class WorkspaceStateService {
       if (!project) return;
       await this.environmentApi.loadForProject(project.id);
       const selected = this.selectedEnvironment();
-      if (selected && !this.environmentApi.environments().some((e) => e.id === selected.id)) {
+      if (!selected) return;
+      const fresh = this.environmentApi.environments().find((e) => e.id === selected.id);
+      if (!fresh) {
         // The database already cleared it (ON DELETE SET NULL).
         this.selectedEnvironment.set(null);
+      } else if (fresh.name !== selected.name) {
+        this.selectedEnvironment.set(fresh);
       }
     });
 
