@@ -65,8 +65,14 @@ export class VariablesEditor {
   /** The key column's share of the table, in percent; the ruler between key and value resizes it. */
   protected readonly keyWidth = signal(storedKeyWidth());
   private readonly table = viewChild.required<ElementRef<HTMLTableElement>>('table');
-  private readonly tableBox = signal({ left: 0, width: 0, frameLeft: 0, headHeight: 0 });
+  private readonly tableBox = signal({ left: 0, width: 0, frameLeft: 0, headHeight: 0, rowsHeight: 0, frameHeight: 0 });
   protected readonly rulerTop = computed(() => this.tableBox().headHeight);
+  /** Down to the last variable, or the bottom of the frame when the rows scroll past it. */
+  protected readonly rulerHeight = computed(() => {
+    const box = this.tableBox();
+    if (this.variables().length === 0) return 0;
+    return Math.min(box.rowsHeight, box.frameHeight - box.headHeight);
+  });
   protected readonly rulerLeft = computed(() => {
     const box = this.tableBox();
     return box.left - box.frameLeft + HANDLE_COLUMN + (box.width * this.keyWidth()) / 100;
@@ -127,7 +133,14 @@ export class VariablesEditor {
     const table = this.table().nativeElement;
     const box = table.getBoundingClientRect();
     const frame = table.parentElement!.parentElement!.getBoundingClientRect();
-    this.tableBox.set({ left: box.left, width: box.width, frameLeft: frame.left, headHeight: table.tHead!.offsetHeight });
+    this.tableBox.set({
+      left: box.left,
+      width: box.width,
+      frameLeft: frame.left,
+      headHeight: table.tHead!.offsetHeight,
+      rowsHeight: table.tBodies[0].offsetHeight,
+      frameHeight: frame.height,
+    });
   }
 
   protected startResize(event: PointerEvent): void {

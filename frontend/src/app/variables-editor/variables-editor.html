@@ -2,10 +2,8 @@
   <div class="overlay-panel variables-editor" (click)="$event.stopPropagation()">
     <div class="variables-editor-body">
       <aside class="environment-list">
-        <div class="title-row">
-          <h3 class="overlay-title">Environments</h3>
-        </div>
         <div class="environment-list-header">
+          <h3 class="overlay-title">Environments</h3>
           <button
             class="add-button"
             type="button"
@@ -414,6 +412,7 @@
             aria-label="Resize the key column"
             [style.left.px]="rulerLeft()"
             [style.top.px]="rulerTop()"
+            [style.height.px]="rulerHeight()"
             (pointerdown)="startResize($event)"
             (pointermove)="resize($event)"
             (pointerup)="endResize($event)"

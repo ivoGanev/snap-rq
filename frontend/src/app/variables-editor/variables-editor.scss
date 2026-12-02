@@ -55,10 +55,9 @@
   flex: 0 0 auto;
   display: flex;
   align-items: center;
-  justify-content: flex-end;
-  height: var(--header-row);
-  padding: 0 var(--s-2);
-  border-bottom: 1px solid var(--glass-border);
+  justify-content: space-between;
+  height: var(--title-row);
+  padding: 0 var(--s-2) 0 var(--s-4);
 }
 
 .environment-list-items {
@@ -275,7 +274,6 @@
 // Sits on the key column's right edge; its 9px is the grab area, the 1px line is drawn inside.
 .column-ruler {
   position: absolute;
-  bottom: 0;
   z-index: 11;
   width: 9px;
   margin-left: -4px;
@@ -530,10 +528,31 @@
   box-shadow: inset 0 -2px 0 var(--danger-solid);
 }
 
+.variables-cell--key {
+  position: relative;
+}
+
+// Floats under the key while it has focus or the pointer, so the row keeps its
+// height; the red underline stays to mark the key meanwhile.
 .variables-key-error {
-  padding: 0 var(--s-3) var(--s-2);
-  color: var(--danger-text);
+  display: none;
+  position: absolute;
+  top: 100%;
+  left: 0;
+  z-index: 5;
+  max-width: 360px;
+  padding: 4px var(--s-2);
   font-size: 0.75rem;
+  color: var(--danger-text);
+  background: var(--surface-solid);
+  border: 1px solid var(--danger-solid);
+  border-radius: 4px;
+  box-shadow: 0 6px 16px var(--shadow);
+}
+
+.variables-cell--key:focus-within .variables-key-error,
+.variables-cell--key:hover .variables-key-error {
+  display: block;
 }
 
 .variables-input::placeholder {
