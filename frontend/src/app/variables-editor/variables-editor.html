@@ -59,8 +59,8 @@
       @if (secretsApi.status()?.state === 'locked' && secretsApi.status()!.secret_variables > 0) {
         <div class="secrets-locked" role="alert">
           <p class="secrets-locked-text">
-            🔒 Secret values can't be unlocked on this computer: the key that encrypted them is missing.
-            Enter your recovery key, or start over and type the secret values again.
+            🔒 Secret values can't be unlocked on this computer: the key that encrypted them is
+            missing. Enter your recovery key, or start over and type the secret values again.
           </p>
           <div class="secrets-locked-actions">
             <input
@@ -72,10 +72,17 @@
               (input)="recoveryInput.set($any($event.target).value); unlockError.set('')"
               (keydown.enter)="unlock()"
             />
-            <button class="variable-add" type="button" [disabled]="!recoveryInput().trim()" (click)="unlock()">
+            <button
+              class="variable-add"
+              type="button"
+              [disabled]="!recoveryInput().trim()"
+              (click)="unlock()"
+            >
               Unlock
             </button>
-            <button class="secrets-start-over" type="button" (click)="startOver()">Start over</button>
+            <button class="secrets-start-over" type="button" (click)="startOver()">
+              Start over
+            </button>
           </div>
           @if (unlockError()) {
             <p class="secrets-locked-error">{{ unlockError() }}</p>
@@ -83,180 +90,245 @@
         </div>
       }
 
-      <div class="variables-table-wrapper">
-        <table class="variables-table">
-          <colgroup>
-            <col class="variables-col--handle" />
-            <col class="variables-col--key" />
-            <col />
-            <col class="variables-col--action" />
-          </colgroup>
-          <thead>
-            <tr>
-              <th class="variables-toolbar" colspan="4">
-                <div class="variables-toolbar-inner">
-                  <button class="add-button" type="button" aria-label="Add variable" title="Add variable" (click)="addVariable()">
-                    <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true">
-                      <circle cx="12" cy="12" r="9" />
-                      <path d="M12 8v8M8 12h8" />
-                    </svg>
-                  </button>
-                  <div class="variables-order" role="group" aria-label="Order">
+      <div class="variables-table-frame" [style.--key-width]="keyWidth() + '%'">
+        <div class="variables-table-wrapper">
+          <table class="variables-table" #table>
+            <colgroup>
+              <col class="variables-col--handle" />
+              <col class="variables-col--key" />
+              <col />
+              <col class="variables-col--action" />
+            </colgroup>
+            <thead>
+              <tr>
+                <th class="variables-toolbar" colspan="4">
+                  <div class="variables-toolbar-inner">
                     <button
                       class="add-button"
                       type="button"
-                      aria-label="Your order"
-                      title="Your order: drag rows to arrange them"
-                      [class.is-active]="order() === 'user'"
-                      [attr.aria-pressed]="order() === 'user'"
-                      (click)="setOrder('user')"
+                      aria-label="Add variable"
+                      title="Add variable"
+                      (click)="addVariable()"
                     >
-                      <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
-                        <path d="M4 7h9M4 12h9M4 17h9M18 5v14M15.5 7.5 18 5l2.5 2.5M15.5 16.5 18 19l2.5-2.5" />
+                      <svg
+                        viewBox="0 0 24 24"
+                        fill="none"
+                        stroke="currentColor"
+                        stroke-width="2"
+                        stroke-linecap="round"
+                        aria-hidden="true"
+                      >
+                        <circle cx="12" cy="12" r="9" />
+                        <path d="M12 8v8M8 12h8" />
                       </svg>
                     </button>
-                    <button
-                      class="add-button"
-                      type="button"
-                      aria-label="Order by key"
-                      title="Order by key, A to Z"
-                      [class.is-active]="order() === 'key'"
-                      [attr.aria-pressed]="order() === 'key'"
-                      (click)="setOrder('key')"
-                    >
-                      <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
-                        <path d="M3.5 11 6.5 3l3 8M4.6 8.2h3.8M4 14h5l-5 7h5M17 4v16M14 17l3 3 3-3" />
-                      </svg>
-                    </button>
+                    <div class="variables-order" role="group" aria-label="Order">
+                      <button
+                        class="add-button"
+                        type="button"
+                        aria-label="Your order"
+                        title="Your order: drag rows to arrange them"
+                        [class.is-active]="order() === 'user'"
+                        [attr.aria-pressed]="order() === 'user'"
+                        (click)="setOrder('user')"
+                      >
+                        <svg
+                          viewBox="0 0 24 24"
+                          fill="none"
+                          stroke="currentColor"
+                          stroke-width="2"
+                          stroke-linecap="round"
+                          stroke-linejoin="round"
+                          aria-hidden="true"
+                        >
+                          <path
+                            d="M4 7h9M4 12h9M4 17h9M18 5v14M15.5 7.5 18 5l2.5 2.5M15.5 16.5 18 19l2.5-2.5"
+                          />
+                        </svg>
+                      </button>
+                      <button
+                        class="add-button"
+                        type="button"
+                        aria-label="Order by key"
+                        title="Order by key, A to Z"
+                        [class.is-active]="order() === 'key'"
+                        [attr.aria-pressed]="order() === 'key'"
+                        (click)="setOrder('key')"
+                      >
+                        <svg
+                          viewBox="0 0 24 24"
+                          fill="none"
+                          stroke="currentColor"
+                          stroke-width="2"
+                          stroke-linecap="round"
+                          stroke-linejoin="round"
+                          aria-hidden="true"
+                        >
+                          <path
+                            d="M3.5 11 6.5 3l3 8M4.6 8.2h3.8M4 14h5l-5 7h5M17 4v16M14 17l3 3 3-3"
+                          />
+                        </svg>
+                      </button>
+                    </div>
                   </div>
-                </div>
-              </th>
-            </tr>
-          </thead>
-          <tbody cdkDropList [cdkDropListData]="variables()" [cdkDropListDisabled]="order() !== 'user'" (cdkDropListDropped)="drop($event)">
-            @for (variable of variables(); track variable.id) {
-              <tr class="variables-row" cdkDrag cdkDragLockAxis="y" cdkDragPreviewContainer="parent">
-                <td class="variables-cell variables-cell--handle">
-                  @if (order() === 'user') {
-                    <span class="row-handle" cdkDragHandle aria-label="Drag to reorder" title="Drag to reorder">
-                      <svg viewBox="0 0 24 24" aria-hidden="true">
-                        <path
-                          d="M11 18c0 1.1-.9 2-2 2s-2-.9-2-2 .9-2 2-2 2 .9 2 2zm-2-8c-1.1 0-2 .9-2 2s.9 2 2 2 2-.9 2-2-.9-2-2-2zm0-6c-1.1 0-2 .9-2 2s.9 2 2 2 2-.9 2-2-.9-2-2-2zm6 4c1.1 0 2-.9 2-2s-.9-2-2-2-2 .9-2 2 .9 2 2 2zm0 2c-1.1 0-2 .9-2 2s.9 2 2 2 2-.9 2-2-.9-2-2-2zm0 6c-1.1 0-2 .9-2 2s.9 2 2 2 2-.9 2-2-.9-2-2-2z"
-                        />
-                      </svg>
-                    </span>
-                  }
-                </td>
-                <td class="variables-cell variables-cell--key">
-                  <input
-                    class="variables-input"
-                    [class.is-invalid]="keyError(variable)"
-                    type="text"
-                    placeholder="KEY"
-                    [attr.data-key-of]="variable.id"
-                    (blur)="keyLeft()"
-                    [attr.aria-invalid]="!!keyError(variable)"
-                    [ngModel]="variable.key"
-                    (ngModelChange)="updateKey(variable, $event)"
-                  />
-                  @if (keyError(variable); as error) {
-                    <div class="variables-key-error" role="alert">{{ error }}</div>
-                  }
-                </td>
-                <td class="variables-cell variables-cell--value">
-                  @if (!variable.secret) {
+                </th>
+              </tr>
+            </thead>
+            <tbody
+              cdkDropList
+              [cdkDropListData]="variables()"
+              [cdkDropListDisabled]="order() !== 'user'"
+              (cdkDropListDropped)="drop($event)"
+            >
+              @for (variable of variables(); track variable.id) {
+                <tr
+                  class="variables-row"
+                  cdkDrag
+                  cdkDragLockAxis="y"
+                  cdkDragPreviewContainer="parent"
+                >
+                  <td class="variables-cell variables-cell--handle">
+                    @if (order() === 'user') {
+                      <span
+                        class="row-handle"
+                        cdkDragHandle
+                        aria-label="Drag to reorder"
+                        title="Drag to reorder"
+                      >
+                        <svg viewBox="0 0 24 24" aria-hidden="true">
+                          <path
+                            d="M11 18c0 1.1-.9 2-2 2s-2-.9-2-2 .9-2 2-2 2 .9 2 2zm-2-8c-1.1 0-2 .9-2 2s.9 2 2 2 2-.9 2-2-.9-2-2-2zm0-6c-1.1 0-2 .9-2 2s.9 2 2 2 2-.9 2-2-.9-2-2-2zm6 4c1.1 0 2-.9 2-2s-.9-2-2-2-2 .9-2 2 .9 2 2 2zm0 2c-1.1 0-2 .9-2 2s.9 2 2 2 2-.9 2-2-.9-2-2-2zm0 6c-1.1 0-2 .9-2 2s.9 2 2 2 2-.9 2-2-.9-2-2-2z"
+                          />
+                        </svg>
+                      </span>
+                    }
+                  </td>
+                  <td class="variables-cell variables-cell--key">
                     <input
                       class="variables-input"
+                      [class.is-invalid]="keyError(variable)"
                       type="text"
-                      placeholder="Value"
-                      [ngModel]="variable.value"
-                      (ngModelChange)="updateValue(variable, $event)"
+                      [attr.data-key-of]="variable.id"
+                      (blur)="keyLeft()"
+                      [attr.aria-invalid]="!!keyError(variable)"
+                      [ngModel]="variable.key"
+                      (ngModelChange)="updateKey(variable, $event)"
                     />
-                  } @else {
-                    <div class="secret-value">
-                      @if (revealed().has(variable.id)) {
-                        <input
-                          class="variables-input"
-                          type="text"
-                          aria-label="Secret value"
-                          [value]="revealed().get(variable.id)"
-                          (input)="updateValue(variable, $any($event.target).value)"
-                        />
-                      } @else {
-                        <!-- Write-only: typing replaces the secret, leaving it untouched keeps it. -->
-                        <input
-                          class="variables-input secret-input"
-                          type="password"
-                          autocomplete="off"
-                          aria-label="Secret value"
-                          [placeholder]="secretPlaceholder(variable)"
-                          (focus)="focusedSecret.set(variable.id)"
-                          (blur)="focusedSecret.set(null)"
-                          (input)="updateValue(variable, $any($event.target).value)"
-                        />
-                      }
-                      @if (variable.has_value) {
-                        <button
-                          class="secret-reveal"
-                          type="button"
-                          [class.is-active]="revealed().has(variable.id)"
-                          (click)="toggleReveal(variable)"
-                          [attr.aria-label]="revealed().has(variable.id) ? 'Hide value' : 'Reveal value'"
-                          [title]="revealed().has(variable.id) ? 'Hide value' : 'Reveal value'"
-                        >
-                          <svg viewBox="0 0 24 24" aria-hidden="true">
-                            <path
-                              d="M12 5C6.5 5 2.7 9.1 1.5 12c1.2 2.9 5 7 10.5 7s9.3-4.1 10.5-7C21.3 9.1 17.5 5 12 5zm0 11.5A4.5 4.5 0 1 1 12 7.5a4.5 4.5 0 0 1 0 9zm0-7a2.5 2.5 0 1 0 0 5 2.5 2.5 0 0 0 0-5z"
-                            />
-                          </svg>
-                        </button>
-                      }
-                    </div>
-                  }
-                </td>
-                <td class="variables-cell variables-cell--action">
-                  <!-- Secret toggle: a closed lock stays (dimmed) on secrets; an open lock appears on hover. -->
-                  <button
-                    class="row-secret"
-                    type="button"
-                    [class.is-secret]="variable.secret"
-                    [attr.aria-pressed]="variable.secret"
-                    [attr.aria-label]="variable.secret ? 'Make plain' : 'Make secret'"
-                    [title]="variable.secret ? 'Secret: encrypted, hidden unless revealed. Click to make plain.' : 'Make secret'"
-                    (click)="toggleSecret(variable)"
-                  >
-                    @if (variable.secret) {
-                      <svg viewBox="0 0 24 24" aria-hidden="true">
-                        <path
-                          d="M17 9V7A5 5 0 0 0 7 7v2a2 2 0 0 0-2 2v8a2 2 0 0 0 2 2h10a2 2 0 0 0 2-2v-8a2 2 0 0 0-2-2zM9 7a3 3 0 0 1 6 0v2H9V7zm3 10a2 2 0 1 1 0-4 2 2 0 0 1 0 4z"
-                        />
-                      </svg>
-                    } @else {
-                      <svg viewBox="0 0 24 24" aria-hidden="true">
-                        <path
-                          d="M17 9H9V7a3 3 0 0 1 5.83-1h2.07A5 5 0 0 0 7 7v2a2 2 0 0 0-2 2v8a2 2 0 0 0 2 2h10a2 2 0 0 0 2-2v-8a2 2 0 0 0-2-2zm-5 8a2 2 0 1 1 0-4 2 2 0 0 1 0 4z"
-                        />
-                      </svg>
+                    @if (keyError(variable); as error) {
+                      <div class="variables-key-error" role="alert">{{ error }}</div>
                     }
-                  </button>
-                  <button
-                    class="row-delete"
-                    type="button"
-                    (click)="deleteVariable(variable, $event)"
-                    aria-label="Delete variable"
-                  >
-                    ×
-                  </button>
-                </td>
-              </tr>
-            }
-            @if (variables().length === 0) {
-              <tr>
-                <td class="variables-empty" colspan="4">No variables for this environment.</td>
-              </tr>
-            }
-          </tbody>
-        </table>
+                  </td>
+                  <td class="variables-cell variables-cell--value">
+                    @if (!variable.secret) {
+                      <input
+                        class="variables-input"
+                        type="text"
+                        [ngModel]="variable.value"
+                        (ngModelChange)="updateValue(variable, $event)"
+                      />
+                    } @else {
+                      <div class="secret-value">
+                        @if (revealed().has(variable.id)) {
+                          <input
+                            class="variables-input"
+                            type="text"
+                            aria-label="Secret value"
+                            [value]="revealed().get(variable.id)"
+                            (input)="updateValue(variable, $any($event.target).value)"
+                          />
+                        } @else {
+                          <!-- Write-only: typing replaces the secret, leaving it untouched keeps it. -->
+                          <input
+                            class="variables-input secret-input"
+                            type="password"
+                            autocomplete="off"
+                            aria-label="Secret value"
+                            [placeholder]="secretPlaceholder(variable)"
+                            (focus)="focusedSecret.set(variable.id)"
+                            (blur)="focusedSecret.set(null)"
+                            (input)="updateValue(variable, $any($event.target).value)"
+                          />
+                        }
+                        @if (variable.has_value) {
+                          <button
+                            class="secret-reveal"
+                            type="button"
+                            [class.is-active]="revealed().has(variable.id)"
+                            (click)="toggleReveal(variable)"
+                            [attr.aria-label]="
+                              revealed().has(variable.id) ? 'Hide value' : 'Reveal value'
+                            "
+                            [title]="revealed().has(variable.id) ? 'Hide value' : 'Reveal value'"
+                          >
+                            <svg viewBox="0 0 24 24" aria-hidden="true">
+                              <path
+                                d="M12 5C6.5 5 2.7 9.1 1.5 12c1.2 2.9 5 7 10.5 7s9.3-4.1 10.5-7C21.3 9.1 17.5 5 12 5zm0 11.5A4.5 4.5 0 1 1 12 7.5a4.5 4.5 0 0 1 0 9zm0-7a2.5 2.5 0 1 0 0 5 2.5 2.5 0 0 0 0-5z"
+                              />
+                            </svg>
+                          </button>
+                        }
+                      </div>
+                    }
+                  </td>
+                  <td class="variables-cell variables-cell--action">
+                    <!-- Secret toggle: a closed lock stays (dimmed) on secrets; an open lock appears on hover. -->
+                    <button
+                      class="row-secret"
+                      type="button"
+                      [class.is-secret]="variable.secret"
+                      [attr.aria-pressed]="variable.secret"
+                      [attr.aria-label]="variable.secret ? 'Make plain' : 'Make secret'"
+                      [title]="
+                        variable.secret
+                          ? 'Secret: encrypted, hidden unless revealed. Click to make plain.'
+                          : 'Make secret'
+                      "
+                      (click)="toggleSecret(variable)"
+                    >
+                      @if (variable.secret) {
+                        <svg viewBox="0 0 24 24" aria-hidden="true">
+                          <path
+                            d="M17 9V7A5 5 0 0 0 7 7v2a2 2 0 0 0-2 2v8a2 2 0 0 0 2 2h10a2 2 0 0 0 2-2v-8a2 2 0 0 0-2-2zM9 7a3 3 0 0 1 6 0v2H9V7zm3 10a2 2 0 1 1 0-4 2 2 0 0 1 0 4z"
+                          />
+                        </svg>
+                      } @else {
+                        <svg viewBox="0 0 24 24" aria-hidden="true">
+                          <path
+                            d="M17 9H9V7a3 3 0 0 1 5.83-1h2.07A5 5 0 0 0 7 7v2a2 2 0 0 0-2 2v8a2 2 0 0 0 2 2h10a2 2 0 0 0 2-2v-8a2 2 0 0 0-2-2zm-5 8a2 2 0 1 1 0-4 2 2 0 0 1 0 4z"
+                          />
+                        </svg>
+                      }
+                    </button>
+                    <button
+                      class="row-delete"
+                      type="button"
+                      (click)="deleteVariable(variable, $event)"
+                      aria-label="Delete variable"
+                    >
+                      ×
+                    </button>
+                  </td>
+                </tr>
+              }
+              @if (variables().length === 0) {
+                <tr>
+                  <td class="variables-empty" colspan="4">No variables for this environment.</td>
+                </tr>
+              }
+            </tbody>
+          </table>
+        </div>
+        <div
+          class="column-ruler"
+          role="separator"
+          aria-orientation="vertical"
+          aria-label="Resize the key column"
+          [style.left.px]="rulerLeft()"
+          (pointerdown)="startResize($event)"
+          (pointermove)="resize($event)"
+          (pointerup)="endResize($event)"
+          (pointercancel)="endResize($event)"
+        ></div>
       </div>
     </div>
   </div>

@@ -116,6 +116,13 @@
   border-color: var(--selected-border);
 }
 
+.variables-table-frame {
+  position: relative;
+  flex: 1 1 auto;
+  display: flex;
+  min-height: 0;
+}
+
 .variables-table-wrapper {
   flex: 1 1 auto;
   overflow: auto;
@@ -191,7 +198,36 @@
 }
 
 .variables-col--key {
-  width: 38%;
+  width: var(--key-width);
+}
+
+// Sits on the key column's right edge; its 9px is the grab area, the 1px line is drawn inside.
+.column-ruler {
+  position: absolute;
+  top: 1px;
+  bottom: 1px;
+  z-index: 11;
+  width: 9px;
+  margin-left: -4px;
+  cursor: col-resize;
+  touch-action: none;
+  --wails-draggable: no-drag;
+}
+
+.column-ruler::after {
+  content: '';
+  position: absolute;
+  top: 0;
+  bottom: 0;
+  left: 4px;
+  width: 1px;
+  background: var(--glass-border);
+  transition: background 0.12s ease;
+}
+
+.column-ruler:hover::after,
+.column-ruler:active::after {
+  background: var(--accent);
 }
 
 .variables-col--action {
@@ -238,7 +274,7 @@
   }
 
   .variables-cell--key {
-    width: 38%;
+    width: var(--key-width);
   }
 
   .variables-cell--action {
