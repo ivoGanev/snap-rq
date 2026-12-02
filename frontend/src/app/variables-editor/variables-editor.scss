@@ -56,8 +56,15 @@
   display: flex;
   align-items: center;
   justify-content: space-between;
-  height: var(--title-row);
+  height: var(--header-row);
   padding: 0 var(--s-2) 0 var(--s-4);
+  border-bottom: 1px solid var(--glass-border);
+}
+
+.environment-list-title {
+  font-size: 0.75rem;
+  font-weight: 600;
+  color: var(--muted);
 }
 
 .environment-list-items {
@@ -524,35 +531,29 @@
 }
 
 
-.variables-input.is-invalid {
-  box-shadow: inset 0 -2px 0 var(--danger-solid);
+.variables-input.has-error {
+  padding-right: 26px;
 }
 
 .variables-cell--key {
   position: relative;
 }
 
-// Floats under the key while it has focus or the pointer, so the row keeps its
-// height; the red underline stays to mark the key meanwhile.
-.variables-key-error {
-  display: none;
+// Sits inside the key's cell, so it never covers another field; its message is
+// the tooltip.
+.key-error {
   position: absolute;
-  top: 100%;
-  left: 0;
-  z-index: 5;
-  max-width: 360px;
-  padding: 4px var(--s-2);
-  font-size: 0.75rem;
+  top: 50%;
+  right: 6px;
+  display: inline-flex;
   color: var(--danger-text);
-  background: var(--surface-solid);
-  border: 1px solid var(--danger-solid);
-  border-radius: 4px;
-  box-shadow: 0 6px 16px var(--shadow);
+  transform: translateY(-50%);
+  cursor: help;
 }
 
-.variables-cell--key:focus-within .variables-key-error,
-.variables-cell--key:hover .variables-key-error {
-  display: block;
+.key-error svg {
+  width: 15px;
+  height: 15px;
 }
 
 .variables-input::placeholder {

@@ -2,8 +2,9 @@
   <div class="overlay-panel variables-editor" (click)="$event.stopPropagation()">
     <div class="variables-editor-body">
       <aside class="environment-list">
+        <div class="title-row" aria-hidden="true"></div>
         <div class="environment-list-header">
-          <h3 class="overlay-title">Environments</h3>
+          <span class="environment-list-title">Environments</span>
           <button
             class="add-button"
             type="button"
@@ -293,7 +294,7 @@
                     <td class="variables-cell variables-cell--key">
                       <input
                         class="variables-input"
-                        [class.is-invalid]="keyError(variable)"
+                        [class.has-error]="keyError(variable)"
                         type="text"
                         [attr.data-key-of]="variable.id"
                         (blur)="keyLeft()"
@@ -302,7 +303,24 @@
                         (ngModelChange)="updateKey(variable, $event)"
                       />
                       @if (keyError(variable); as error) {
-                        <div class="variables-key-error" role="alert">{{ error }}</div>
+                        <span
+                          class="key-error"
+                          role="img"
+                          [attr.aria-label]="error"
+                          [title]="error"
+                        >
+                          <svg
+                            viewBox="0 0 24 24"
+                            fill="none"
+                            stroke="currentColor"
+                            stroke-width="2"
+                            stroke-linecap="round"
+                            aria-hidden="true"
+                          >
+                            <circle cx="12" cy="12" r="9" />
+                            <path d="M12 7.5v5.5M12 16.5v.01" />
+                          </svg>
+                        </span>
                       }
                     </td>
                     <td class="variables-cell variables-cell--value">
