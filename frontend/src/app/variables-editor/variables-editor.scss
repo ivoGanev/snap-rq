@@ -14,52 +14,136 @@
 }
 
 .variables-editor-body {
+  // The environment list's header and the table's toolbar row share a height, so their borders line up.
+  --header-row: 40px;
   flex: 1 1 auto;
   display: flex;
-  flex-direction: column;
   min-height: 0;
   padding: var(--s-3) var(--s-4);
   gap: var(--s-3);
 }
 
-// About three rows, then it scrolls: with many environments the chips would
-// otherwise push the variables table out of the fixed-height dialog.
-.environment-chips {
+.variables-main {
+  flex: 1 1 auto;
+  display: flex;
+  flex-direction: column;
+  min-width: 0;
+  min-height: 0;
+  gap: var(--s-3);
+}
+
+// A fixed-width column of same-height rows: long names end in an ellipsis and
+// many environments scroll, so nothing beside the list moves.
+.environment-list {
+  flex: 0 0 180px;
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+  min-height: 0;
+  border-right: 1px solid var(--glass-border);
+}
+
+.environment-list-header {
   flex: 0 0 auto;
   display: flex;
-  flex-wrap: wrap;
   align-items: center;
-  gap: var(--s-2);
-  max-height: 112px;
-  overflow-y: auto;
+  justify-content: space-between;
+  height: var(--header-row);
+  padding: 0 var(--s-2) 0 var(--s-3);
+  border-bottom: 1px solid var(--glass-border);
 }
 
-.environment-chip {
-  display: inline-flex;
+.environment-list-title {
+  font-size: 0.75rem;
+  font-weight: 600;
+  color: var(--muted);
+}
+
+.environment-list-items {
+  flex: 1 1 auto;
+  min-height: 0;
+  overflow-y: auto;
+  padding: var(--s-1) 0;
+}
+
+.environment-item {
+  display: flex;
   align-items: center;
-  gap: 4px;
-  padding: var(--btn-pad-sm);
+  gap: 2px;
+  height: 32px;
+  padding: 0 var(--s-2) 0 var(--s-3);
   font-size: 0.8125rem;
-  font-weight: 700;
-  color: var(--text);
-  background: var(--glass-strong);
-  border: 1px solid var(--glass-border);
-  border-radius: 999px;
+  font-weight: 600;
+  color: var(--muted);
   cursor: pointer;
   transition:
-    background 0.15s ease,
-    border-color 0.15s ease;
+    color 0.15s ease,
+    background 0.15s ease;
   --wails-draggable: no-drag;
-  @include btn.btn-chip;
 }
 
-.environment-chip:hover {
+.environment-item:hover {
+  color: var(--text);
+  background: var(--hover-bg);
+}
+
+.environment-item.is-active {
+  color: var(--text);
+  background: var(--hover-bg);
+  box-shadow: inset 2px 0 0 var(--accent-3, var(--accent));
+}
+
+.environment-item-name {
+  flex: 1 1 auto;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.environment-item-input {
+  width: 100%;
+  min-width: 0;
+  padding: 3px 6px;
+  font: inherit;
+  color: var(--text);
+  background: var(--input-bg);
+  border: 1px solid var(--selected-border);
+  border-radius: 4px;
+  outline: none;
+}
+
+.environment-item-action {
+  flex: 0 0 auto;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 22px;
+  height: 22px;
+  padding: 0;
+  color: var(--muted);
+  background: transparent;
+  border: none;
+  border-radius: 4px;
+  cursor: pointer;
+  transition:
+    color 0.15s ease,
+    background 0.15s ease;
+}
+
+.environment-item-action svg {
+  width: 12px;
+  height: 12px;
+}
+
+.environment-item-action:hover {
+  color: var(--text);
   background: var(--hover-highlight);
 }
 
-.environment-chip.is-active {
-  background: var(--grad);
-  border-color: transparent;
+.environment-item-action--delete:hover {
+  color: var(--danger-text);
+  background: var(--danger-bg);
 }
 
 .dialog-close {
@@ -89,79 +173,6 @@
   color: var(--text);
   background: var(--hover-highlight);
 }
-// Rename and delete appear together on hover, set apart from the name by a
-// divider and spacing so a click meant to switch environment doesn't land on them.
-.environment-chip-actions {
-  display: none;
-  align-items: center;
-  gap: 6px;
-  margin-left: 6px;
-  padding-left: 8px;
-  border-left: 1px solid var(--glass-border);
-}
-
-.environment-chip:hover .environment-chip-actions {
-  display: inline-flex;
-}
-
-.environment-chip-action {
-  display: inline-flex;
-  align-items: center;
-  justify-content: center;
-  width: 20px;
-  height: 20px;
-  color: var(--muted);
-  border-radius: 50%;
-  transition:
-    color 0.15s ease,
-    background 0.15s ease;
-}
-
-.environment-chip-action svg {
-  width: 12px;
-  height: 12px;
-}
-
-.environment-chip-action:hover {
-  color: var(--text);
-  background: var(--hover-highlight);
-}
-
-.environment-chip-action--delete:hover {
-  color: var(--danger-text);
-  background: var(--danger-bg);
-}
-
-.environment-chip--add {
-  color: var(--muted);
-  background: transparent;
-}
-
-.environment-chip--add:hover {
-  color: var(--text);
-  background: var(--glass-strong);
-}
-
-.new-environment-form {
-  display: inline-flex;
-}
-
-.new-environment-input {
-  width: 140px;
-  padding: 5px var(--s-2);
-  font-size: 0.8125rem;
-  font-weight: 700;
-  color: var(--text);
-  background: var(--input-bg);
-  border: 1px solid var(--glass-border);
-  border-radius: 999px;
-  outline: none;
-}
-
-.new-environment-input:focus {
-  border-color: var(--selected-border);
-}
-
 .variables-table-frame {
   position: relative;
   flex: 1 1 auto;
@@ -188,7 +199,8 @@
   position: sticky;
   top: 0;
   z-index: 10;
-  padding: var(--s-1) var(--s-2) var(--s-1) 0;
+  height: var(--header-row);
+  padding: 0 var(--s-2) 0 0;
   background: var(--surface-solid);
   border-bottom: 1px solid var(--glass-border);
 }
