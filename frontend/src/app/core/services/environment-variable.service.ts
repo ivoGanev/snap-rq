@@ -35,18 +35,32 @@ export class EnvironmentVariableApiService {
 
   constructor() {
     this.bus.changesFor('variable').subscribe(() => {
-      if (this.environmentId) void this.loadForEnvironment(this.environmentId);
+      if (this.environmentId) void this.load(this.environmentId, true);
     });
   }
 
   async loadForEnvironment(environmentId: number): Promise<void> {
+    await this.load(environmentId, false);
+  }
+
+  /**
+   * In key order, rows sort only when the order is chosen: a reload keeps them
+   * where they are on screen, so a renamed key doesn't jump, and puts new ones first.
+   */
+  private async load(environmentId: number, keepRows: boolean): Promise<void> {
     this.environmentId = environmentId;
     const generation = ++this.loadGeneration;
     const all = await this.commands.execute<EnvironmentVariable[]>('variable.list', {
       environment_id: environmentId,
       order: this.order(),
     });
-    if (generation === this.loadGeneration) this.variables.set(all ?? []);
+    if (generation !== this.loadGeneration) return;
+    let list = all ?? [];
+    if (keepRows && this.order() === 'key') {
+      const shown = new Map(this.variables().map((v, i) => [v.id, i]));
+      list = [...list].sort((a, b) => (shown.get(a.id) ?? -1) - (shown.get(b.id) ?? -1));
+    }
+    this.variables.set(list);
   }
 
   async setOrder(order: VariableOrder): Promise<void> {

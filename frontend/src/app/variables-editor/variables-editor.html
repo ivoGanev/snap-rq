@@ -309,7 +309,6 @@
                         [class.has-error]="keyError(variable)"
                         type="text"
                         [attr.data-key-of]="variable.id"
-                        (blur)="keyLeft()"
                         [attr.aria-invalid]="!!keyError(variable)"
                         [ngModel]="variable.key"
                         (ngModelChange)="updateKey(variable, $event)"

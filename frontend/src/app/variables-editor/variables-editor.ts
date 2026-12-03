@@ -93,12 +93,6 @@ export class VariablesEditor {
     void this.variableApi.setOrder(order);
   }
 
-  /** Saving a key doesn't reload the list, so in key order a renamed row takes its place once its key is left. */
-  protected keyLeft(): void {
-    const env = this.state.selectedEnvironment();
-    if (env && this.order() === 'key') void this.variableApi.loadForEnvironment(env.id);
-  }
-
   protected async drop(event: CdkDragDrop<EnvironmentVariable[]>): Promise<void> {
     // CDK resets the rows it slid aside as it drops; without this they'd slide back.
     const list = event.container.element.nativeElement;
