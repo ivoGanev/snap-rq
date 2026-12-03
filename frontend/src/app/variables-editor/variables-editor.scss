@@ -18,11 +18,7 @@
   // The surface colour is slightly translucent; doubled, rows scrolling under the
   // sticky header and add row don't show through.
   --sticky-bg: linear-gradient(var(--surface-solid), var(--surface-solid)), var(--surface-solid);
-  --field: color-mix(in srgb, var(--text) 7%, transparent);
-  --field-focus: color-mix(in srgb, var(--text) 11%, transparent);
   --row-tint: color-mix(in srgb, var(--text) 4%, transparent);
-  --row-hover: color-mix(in srgb, var(--text) 9%, transparent);
-  --row-hover-strong: color-mix(in srgb, var(--text) 13%, transparent);
   flex: 1 1 auto;
   display: flex;
   min-height: 0;
@@ -394,17 +390,13 @@
 .variables-cell > .variables-input,
 .secret-value {
   height: calc(var(--row) - 6px);
+  border: 1px solid var(--glass-border);
   border-radius: 6px;
-  background: var(--field);
+  background: var(--input-bg);
 }
 
 .secret-value .variables-input {
   height: 100%;
-}
-
-.variables-cell > .variables-input:focus,
-.secret-value:focus-within {
-  background: var(--field-focus);
 }
 
 .secrets-locked {
@@ -611,48 +603,6 @@
 .row-delete:hover {
   color: var(--danger-text);
   background: var(--danger-bg);
-}
-
-// Stays under the header while the rows scroll, so adding never needs a scroll
-// to the bottom. It looks like a hovered row.
-.variables-add-row {
-  position: sticky;
-  top: var(--header-row);
-  z-index: 9;
-  height: var(--row);
-  padding: 0;
-  background: var(--sticky-bg);
-}
-
-.variables-add {
-  display: flex;
-  align-items: center;
-  justify-content: center;
-  gap: 6px;
-  width: 100%;
-  height: var(--row);
-  padding: 0;
-  font: inherit;
-  font-size: 0.8125rem;
-  font-weight: 600;
-  color: var(--muted);
-  background: var(--row-hover);
-  border: none;
-  cursor: pointer;
-  transition:
-    color 0.12s ease,
-    background 0.12s ease;
-  --wails-draggable: no-drag;
-}
-
-.variables-add svg {
-  width: 15px;
-  height: 15px;
-}
-
-.variables-add:hover {
-  color: var(--text);
-  background: var(--row-hover-strong);
 }
 
 .variables-empty {

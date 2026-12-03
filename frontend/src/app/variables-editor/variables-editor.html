@@ -202,6 +202,25 @@
                           </button>
                         }
                       }
+                      <button
+                        class="add-button"
+                        type="button"
+                        aria-label="Add variable"
+                        title="Add variable"
+                        (click)="addVariable()"
+                      >
+                        <svg
+                          viewBox="0 0 24 24"
+                          fill="none"
+                          stroke="currentColor"
+                          stroke-width="2"
+                          stroke-linecap="round"
+                          aria-hidden="true"
+                        >
+                          <circle cx="12" cy="12" r="9" />
+                          <path d="M12 8v8M8 12h8" />
+                        </svg>
+                      </button>
                       <div class="variables-order" role="group" aria-label="Order">
                         <button
                           class="add-button"
@@ -251,24 +270,6 @@
                         </button>
                       </div>
                     </div>
-                  </th>
-                </tr>
-                <tr>
-                  <th class="variables-add-row" colspan="4">
-                    <button class="variables-add" type="button" (click)="addVariable()">
-                      Add new key value
-                      <svg
-                        viewBox="0 0 24 24"
-                        fill="none"
-                        stroke="currentColor"
-                        stroke-width="2"
-                        stroke-linecap="round"
-                        aria-hidden="true"
-                      >
-                        <circle cx="12" cy="12" r="9" />
-                        <path d="M12 8v8M8 12h8" />
-                      </svg>
-                    </button>
                   </th>
                 </tr>
               </thead>
