@@ -260,18 +260,22 @@ func TestAnExistingInvalidNameKeepsItsValueEditable(t *testing.T) {
 	}
 }
 
-// The editor adds a new variable at the end; a list that sorted by name would
-// move an unnamed one to the top while it is being typed into.
-func TestListKeepsCreationOrder(t *testing.T) {
+func TestListOrders(t *testing.T) {
 	f := newFixture(t)
-	for _, key := range []string{"zeta", "", "alpha"} {
+	for _, key := range []string{"zeta", "", "Alpha"} {
 		f.run("variable.create", map[string]any{"environment_id": f.envID, "key": key, "value": ""})
 	}
-	var keys []string
-	for _, v := range f.run("variable.list", map[string]any{"environment_id": f.envID}).([]models.EnvironmentVariable) {
-		keys = append(keys, v.Key)
+	list := func(order string) []string {
+		var keys []string
+		for _, v := range f.run("variable.list", map[string]any{"environment_id": f.envID, "order": order}).([]models.EnvironmentVariable) {
+			keys = append(keys, v.Key)
+		}
+		return keys
 	}
-	if want := []string{"zeta", "", "alpha"}; !reflect.DeepEqual(keys, want) {
-		t.Errorf("listed %q, want creation order %q", keys, want)
+	if got, want := list("user"), []string{"Alpha", "", "zeta"}; !reflect.DeepEqual(got, want) {
+		t.Errorf("user order %q, want newest first %q", got, want)
+	}
+	if got, want := list("key"), []string{"", "Alpha", "zeta"}; !reflect.DeepEqual(got, want) {
+		t.Errorf("key order %q, want %q", got, want)
 	}
 }
