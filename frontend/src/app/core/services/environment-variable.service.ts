@@ -26,6 +26,9 @@ export class EnvironmentVariableApiService {
   private readonly commands = inject(CommandApiService);
   private readonly bus = inject(ChangeBus);
   private environmentId: number | null = null;
+  // A load sent before a create or reorder can reply after it with the older
+  // list, so only the newest load started after them is applied.
+  private loadGeneration = 0;
 
   readonly variables = signal<EnvironmentVariable[]>([]);
   readonly order = signal<VariableOrder>(localStorage.getItem(ORDER_KEY) === 'key' ? 'key' : 'user');
@@ -38,11 +41,12 @@ export class EnvironmentVariableApiService {
 
   async loadForEnvironment(environmentId: number): Promise<void> {
     this.environmentId = environmentId;
+    const generation = ++this.loadGeneration;
     const all = await this.commands.execute<EnvironmentVariable[]>('variable.list', {
       environment_id: environmentId,
       order: this.order(),
     });
-    this.variables.set(all ?? []);
+    if (generation === this.loadGeneration) this.variables.set(all ?? []);
   }
 
   async setOrder(order: VariableOrder): Promise<void> {
@@ -53,11 +57,13 @@ export class EnvironmentVariableApiService {
 
   /** Saves the user's order: the environment's variable ids, first to last. */
   async reorder(environmentId: number, orderedIds: number[]): Promise<void> {
+    this.loadGeneration++;
     await this.commands.execute('variable.reorder', { environment_id: environmentId, ordered_ids: orderedIds });
   }
 
   /** Adds a plain variable; tick it as secret afterwards to encrypt it. */
   async create(variable: { environment_id: number; key: string; value: string }): Promise<EnvironmentVariable> {
+    this.loadGeneration++;
     return this.commands.execute<EnvironmentVariable>('variable.create', variable);
   }
 

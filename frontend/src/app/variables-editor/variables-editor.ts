@@ -100,6 +100,10 @@ export class VariablesEditor {
   }
 
   protected async drop(event: CdkDragDrop<EnvironmentVariable[]>): Promise<void> {
+    // CDK resets the rows it slid aside as it drops; without this they'd slide back.
+    const list = event.container.element.nativeElement;
+    list.classList.add('is-dropped');
+    requestAnimationFrame(() => requestAnimationFrame(() => list.classList.remove('is-dropped')));
     const env = this.state.selectedEnvironment();
     if (!env || event.previousIndex === event.currentIndex) return;
     const next = [...this.variables()];

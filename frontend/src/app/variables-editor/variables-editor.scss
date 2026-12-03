@@ -369,7 +369,7 @@
 }
 
 // The dragged row follows the pointer untouched; only the rows it passes slide.
-.cdk-drop-list-dragging .variables-row:not(.cdk-drag-placeholder, .cdk-drag-preview) {
+.cdk-drop-list-dragging:not(.is-dropped) .variables-row:not(.cdk-drag-placeholder, .cdk-drag-preview) {
   transition: transform 0.1s ease-out;
 }
 
