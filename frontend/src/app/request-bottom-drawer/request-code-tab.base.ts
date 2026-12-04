@@ -27,12 +27,15 @@ export abstract class RequestCodeTabBase<T> extends RequestDrawerTabBase<T> {
   /** The value used when clearing all selected requests. */
   protected abstract emptyValue(): T;
 
-  /** Replaces the draft; a single selection saves it once typing pauses. */
-  protected updateDraft(value: T): void {
+  /** Replaces the draft; a single selection saves it once typing pauses, or at once (`now`). */
+  protected updateDraft(value: T, now = false): void {
+    // The editor also reports text it was given, e.g. on selecting another request.
+    const current = this.draftValue();
+    if (current !== null && this.valueEquals(current, value)) return;
     this.draftValue.set(value);
     if (this.editCount() === 1) {
       this.baselineValue.set(value);
-      this.edit(value);
+      this.edit(value, now);
     }
   }
 

@@ -76,7 +76,7 @@ protected override async saveFor(requests: HttpRequest[], value: BodyValue): Pro
       ...draft,
       bodyType: type,
       bodyForm: type === 'form-data' && !draft.bodyForm ? '[]' : draft.bodyForm,
-    });
+    }, true);
   }
 
   onBodyTextChange(text: string): void {

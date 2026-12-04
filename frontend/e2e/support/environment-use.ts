@@ -135,7 +135,7 @@ export function environmentUseTests(): void {
     expect(curl).toContain(`typed=${run}-copied`);
   });
 
-  test('the script editor saves as you type', async ({ page }) => {
+  test('the script editor saves once typing pauses', async ({ page }) => {
     await openApp(page);
     const name = `typed script ${unique()}`;
     const requestId = await createRequest(page, `${STUB}/ok?script=${name}`);
@@ -160,17 +160,14 @@ export function environmentUseTests(): void {
     await page.locator('app-script-editor .cm-content').click();
     await page.keyboard.type('// saved as typed');
 
-    // Well inside the old 500 ms delay: each change is saved as it happens.
-    await expect
-      .poll(
-        () =>
-          page.evaluate(
-            async (id) => (await window.snaprq.commands.execute<{ content: string }>('script.get', { id })).content,
-            scriptId,
-          ),
-        { timeout: 400, intervals: [50] },
-      )
-      .toContain('// saved as typed');
+    const saved = () =>
+      page.evaluate(
+        async (id) => (await window.snaprq.commands.execute<{ content: string }>('script.get', { id })).content,
+        scriptId,
+      );
+    await page.waitForTimeout(500);
+    expect(await saved()).not.toContain('// saved as typed');
+    await expect.poll(saved, { timeout: 3_000 }).toContain('// saved as typed');
   });
 
   test('undoing the creation of the selected environment leaves none selected', async ({ page }) => {

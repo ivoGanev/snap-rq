@@ -57,6 +57,9 @@ export class ScriptEditor {
   protected onTextChange(text: string): void {
     const id = this.scriptId();
     if (id === null) return;
+    // The editor also reports text it was given, e.g. on opening the script.
+    const editing = this.scriptApi.editing();
+    if (editing?.id === id && editing.text === text) return;
     this.scriptApi.editing.set({ id, text });
     this.autoSave.change<{ content: string }>(`script:${id}`, { content: text }, ({ content }) =>
       this.save(id, content ?? ''),

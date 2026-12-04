@@ -682,6 +682,8 @@ export class RequestsMainList {
   });
 
   protected onUrlChange(url: string): void {
+    // The editor also reports text it was given, e.g. on selecting another request.
+    if (url === this.urlDraft()) return;
     this.urlDraft.set(url);
     const req = this.headerRequest();
     if (req) this.requestApi.editFields(req.id, { url }, (saved) => this.showSaved(saved));

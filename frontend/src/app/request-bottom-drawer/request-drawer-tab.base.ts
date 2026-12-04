@@ -153,15 +153,20 @@ export abstract class RequestDrawerTabBase<T> {
     }
   }
 
-  /** Saves a typed value onto the one selected request once typing pauses. */
-  protected edit(value: T): void {
+  /** Saves a value onto the one selected request: typing once it pauses, a choice (`now`) at once. */
+  protected edit(value: T, now = false): void {
     const [request] = this.requests();
     if (!request) return;
-    this.requestApi.editFields(request.id, this.fieldsOf(value), (saved) => {
+    const show = (saved: HttpRequest) => {
       const shown = { ...saved, ...this.requestApi.unsavedFields(saved.id) };
       this.requests.update((list) => list.map((r) => (r.id === shown.id ? shown : r)));
       this.applySaved([shown]);
-    });
+    };
+    if (now) {
+      this.requestApi.saveFields(request.id, this.fieldsOf(value)).then(show, (err) => console.error(err));
+    } else {
+      this.requestApi.editFields(request.id, this.fieldsOf(value), show);
+    }
   }
 
   private isStale(active: HttpRequest): boolean {

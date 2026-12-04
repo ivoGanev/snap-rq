@@ -66,7 +66,8 @@ export class RequestEditor {
     value: HttpRequest[K],
   ): Promise<void> {
     const draft = this.draftRequest();
-    if (!draft) return;
+    // The editors also report text they were given, e.g. on selecting another request.
+    if (!draft || draft[field] === value) return;
 
     this.draftRequest.set({ ...draft, [field]: value });
     const changes = { [field]: value } as Partial<HttpRequest>;

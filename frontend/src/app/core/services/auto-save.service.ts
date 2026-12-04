@@ -1,9 +1,23 @@
-import { Injectable } from '@angular/core';
+import { Injectable, InjectionToken, inject } from '@angular/core';
 import { Events } from '@wailsio/runtime';
 import { AppService } from '../../../../bindings/snap-rq';
 
 /** How long typing must pause before an edit is saved. */
 export const AUTO_SAVE_DELAY_MS = 1000;
+
+/** How the backend asks for waiting edits to be saved before it closes, and hears they are. */
+export interface CloseSignal {
+  onClosing(handler: () => void): void;
+  saved(): Promise<void>;
+}
+
+export const CLOSE_SIGNAL = new InjectionToken<CloseSignal>('CloseSignal', {
+  providedIn: 'root',
+  factory: () => ({
+    onClosing: (handler) => void Events.On('app:closing', handler),
+    saved: () => AppService.Saved(),
+  }),
+});
 
 type Changes = Record<string, unknown>;
 type Save = (changes: Changes) => Promise<unknown>;
@@ -27,13 +41,14 @@ interface Item {
 @Injectable({ providedIn: 'root' })
 export class AutoSave {
   private readonly items = new Map<string, Item>();
+  private readonly close = inject(CLOSE_SIGNAL);
 
   constructor() {
     // Clicking away from a field, or away from the window, saves it straight away.
     document.addEventListener('focusout', () => void this.flushAll(), true);
     window.addEventListener('blur', () => void this.flushAll());
     // The backend holds a close or quit until this answers.
-    Events.On('app:closing', () => void this.flushAll().finally(() => AppService.Saved()));
+    this.close.onClosing(() => void this.flushAll().finally(() => this.close.saved()));
   }
 
   /** Records changes to save once typing pauses; later changes to the same fields win. */

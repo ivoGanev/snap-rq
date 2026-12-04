@@ -191,6 +191,11 @@ export class RequestApiService {
     return this.update({ ...(await this.fetchFull(id)), ...changes });
   }
 
+  /** Saves edits still waiting for these requests, so a write over all of them lands after. */
+  private async flushEdits(ids: number[]): Promise<void> {
+    await Promise.all(ids.map((id) => this.autoSave.flush(saveKey(id)).catch(() => undefined)));
+  }
+
   /** Changes typed into the request that aren't saved yet; newer than any save's reply. */
   unsavedFields(id: number): Partial<HttpRequest> {
     return (this.autoSave.pending(saveKey(id)) ?? {}) as Partial<HttpRequest>;
@@ -215,6 +220,7 @@ export class RequestApiService {
 
   /** Moves a request to a different collection, appended to its order. */
   async bulkUpdateBody(ids: number[], body: string, bodyType: string, bodyForm: string): Promise<void> {
+    await this.flushEdits(ids);
     const changes = ids.flatMap((id) => [
       { id, field: 'body', value: body },
       { id, field: 'body_type', value: bodyType },
@@ -224,18 +230,22 @@ export class RequestApiService {
   }
 
   async bulkUpdateName(ids: number[], name: string): Promise<void> {
+    await this.flushEdits(ids);
     await this.commands.execute('request.bulk_set', { ids, field: 'name', value: name });
   }
 
   async bulkUpdateUrl(ids: number[], url: string): Promise<void> {
+    await this.flushEdits(ids);
     await this.commands.execute('request.bulk_set', { ids, field: 'url', value: url });
   }
 
   async bulkUpdateMethod(ids: number[], method: string): Promise<void> {
+    await this.flushEdits(ids);
     await this.commands.execute('request.bulk_set', { ids, field: 'method', value: method });
   }
 
   async bulkUpdateHeaders(ids: number[], headers: string): Promise<void> {
+    await this.flushEdits(ids);
     await this.commands.execute('request.bulk_set', { ids, field: 'headers', value: headers });
   }
 
@@ -249,6 +259,8 @@ export class RequestApiService {
 
   async deleteMany(ids: number[]): Promise<void> {
     if (ids.length === 0) return;
+    // Saved first, so a request restored from the bin keeps what was typed into it.
+    await this.flushEdits(ids);
     await this.commands.execute('request.delete', { ids });
     this.removeMany(ids);
   }
