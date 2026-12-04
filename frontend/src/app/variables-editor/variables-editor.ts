@@ -273,7 +273,7 @@ export class VariablesEditor {
     return null;
   }
 
-  async updateKey(variable: EnvironmentVariable, key: string): Promise<void> {
+  updateKey(variable: EnvironmentVariable, key: string): void {
     if (this.nameError(variable.id, key)) {
       this.invalidKeys.update((m) => new Map(m).set(variable.id, key));
       return;
@@ -284,15 +284,11 @@ export class VariablesEditor {
       return next;
     });
     this.patchLocal(variable.id, { key });
-    try {
-      // A secret's value isn't here; leaving it out keeps it as it is.
-      await this.variableApi.update(variable.id, key, variable.secret ? undefined : variable.value);
-    } catch (err) {
-      console.error(err);
-    }
+    // A secret's value isn't here; leaving it out keeps it as it is.
+    this.variableApi.edit(variable.id, key, variable.secret ? undefined : this.valueOf(variable.id));
   }
 
-  async updateValue(variable: EnvironmentVariable, value: string): Promise<void> {
+  updateValue(variable: EnvironmentVariable, value: string): void {
     if (variable.secret) {
       // The new value replaces the secret; keep it visible only if it was revealed.
       if (this.revealed().has(variable.id)) this.setRevealed(variable.id, value);
@@ -300,11 +296,7 @@ export class VariablesEditor {
     } else {
       this.patchLocal(variable.id, { value, has_value: value !== '' });
     }
-    try {
-      await this.variableApi.update(variable.id, variable.key, value);
-    } catch (err) {
-      console.error(err);
-    }
+    this.variableApi.edit(variable.id, this.keyOf(variable.id), value);
   }
 
   // ---------- Secrets ----------
@@ -376,6 +368,14 @@ export class VariablesEditor {
       else next.set(id, value);
       return next;
     });
+  }
+
+  private keyOf(id: number): string {
+    return this.variables().find((v) => v.id === id)?.key ?? '';
+  }
+
+  private valueOf(id: number): string {
+    return this.variables().find((v) => v.id === id)?.value ?? '';
   }
 
   private patchLocal(id: number, changes: Partial<EnvironmentVariable>): void {

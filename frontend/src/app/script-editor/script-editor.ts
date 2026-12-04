@@ -2,6 +2,7 @@ import { Component, computed, effect, inject, signal, untracked } from '@angular
 import { CodeEditor } from '../code-editor/code-editor';
 import { ScriptTabs } from '../script-tabs/script-tabs';
 import { ScriptApiService } from '../core/services/script.service';
+import { AutoSave } from '../core/services/auto-save.service';
 import { WorkspaceStateService } from '../core/services/workspace-state.service';
 
 /**
@@ -22,6 +23,7 @@ import { WorkspaceStateService } from '../core/services/workspace-state.service'
 export class ScriptEditor {
   private readonly state = inject(WorkspaceStateService);
   private readonly scriptApi = inject(ScriptApiService);
+  private readonly autoSave = inject(AutoSave);
 
   /** The open script's id; a plain number, so unrelated view updates don't reload. */
   private readonly scriptId = computed(() => {
@@ -56,13 +58,17 @@ export class ScriptEditor {
     const id = this.scriptId();
     if (id === null) return;
     this.scriptApi.editing.set({ id, text });
-    void this.save(id, text);
+    this.autoSave.change<{ content: string }>(`script:${id}`, { content: text }, ({ content }) =>
+      this.save(id, content ?? ''),
+    );
   }
 
   private async load(id: number | null): Promise<void> {
     this.loaded.set(false);
     if (id === null) return;
     try {
+      // Reopened within a second of typing, it would otherwise load the text from before.
+      await this.autoSave.flush(`script:${id}`);
       const script = await this.scriptApi.get(id);
       if (this.scriptId() !== id) return;
       this.loadedText.set(script.content ?? '');
@@ -78,8 +84,8 @@ export class ScriptEditor {
       await this.scriptApi.setContent(id, text);
       this.saveError.set(false);
     } catch (err) {
-      console.error('saving script failed', err);
       this.saveError.set(true);
+      throw err;
     }
   }
 }

@@ -5,6 +5,7 @@ import { WorkspaceStateService } from '../core/services/workspace-state.service'
 import { ThemeService } from '../core/services/theme.service';
 import { ChangeBus } from '../core/services/change-bus.service';
 import { RequestApiService, type HttpRequest, type HttpRequestSummary } from '../core/services/request.service';
+import { AutoSave } from '../core/services/auto-save.service';
 import { HTTP_METHODS } from '../core/models/http';
 import { FavouriteApiService } from '../core/services/favourite.service';
 import { CollectionApiService, type Collection } from '../core/services/collection.service';
@@ -114,6 +115,7 @@ const NAME_COLUMN_MIN_WIDTH = 120;
 export class RequestsMainList {
   protected readonly state = inject(WorkspaceStateService);
   private readonly requestApi = inject(RequestApiService);
+  private readonly autoSave = inject(AutoSave);
   private readonly changeBus = inject(ChangeBus);
   private readonly favouriteApi = inject(FavouriteApiService);
   private readonly collectionApi = inject(CollectionApiService);
@@ -682,7 +684,7 @@ export class RequestsMainList {
   protected onUrlChange(url: string): void {
     this.urlDraft.set(url);
     const req = this.headerRequest();
-    if (req) void this.saveUrl(req, url);
+    if (req) this.requestApi.editFields(req.id, { url }, (saved) => this.showSaved(saved));
   }
 
   protected async sendFromUrl(): Promise<void> {
@@ -695,9 +697,6 @@ export class RequestsMainList {
       : 'You recently left your footprint here: you used the request the last time you were here',
   );
 
-  private async saveUrl(req: HttpRequestSummary, url: string): Promise<void> {
-    if (url !== req.url) await this.updateRequestField(req, 'url', url);
-  }
 
   readonly selectedRequests = computed<HttpRequestSummary[]>(() => {
     const ids = this.selectedRowIds();
@@ -2070,8 +2069,8 @@ export class RequestsMainList {
     if (!req) return;
 
     try {
-      // The copy is the saved request: let the edits already made land first.
-      await this.requestApi.whenSaved(req.id);
+      // The copy is the saved request, with the variables and scripts it uses: let every edit land first.
+      await this.autoSave.flushAll();
       const curl = await this.requestApi.createCurl(req.id);
       await Clipboard.SetText(curl);
     } catch (err) {
@@ -2451,18 +2450,19 @@ export class RequestsMainList {
   ): Promise<void> {
     this.state.loading.set(true);
     try {
-      const saved = await this.requestApi.saveFields(req.id, { [field]: value } as Partial<HttpRequest>);
-      this.patchRequestInLists(saved.id, saved);
-
-      const selected = this.state.selectedRequest();
-      if (selected?.id === saved.id) {
-        this.state.selectedRequest.set(saved);
-      }
+      this.showSaved(await this.requestApi.saveFields(req.id, { [field]: value } as Partial<HttpRequest>));
     } catch (err) {
       console.error(err);
     } finally {
       this.state.loading.set(false);
     }
+  }
+
+  /** Shows a saved request, keeping what's been typed since over it. */
+  private showSaved(saved: HttpRequest): void {
+    const shown = { ...saved, ...this.requestApi.unsavedFields(saved.id) };
+    this.patchRequestInLists(shown.id, shown);
+    if (this.state.selectedRequest()?.id === shown.id) this.state.selectedRequest.set(shown);
   }
 
   private patchRequestInLists(id: number, changes: Partial<HttpRequestSummary>): void {

@@ -4,6 +4,7 @@ import type { HttpRequest, HttpRequestSummary, HttpResponse, RequestUsage } from
 import { CommandApiService } from './command.service';
 import { ChangeBus } from './change-bus.service';
 import { ToastService } from './toast.service';
+import { AutoSave } from './auto-save.service';
 import type { EntityChange } from '../models/change-set';
 import { ScriptApiService } from './script.service';
 import { FavouriteApiService } from './favourite.service';
@@ -13,6 +14,8 @@ export type { HttpRequest, HttpResponse, HttpRequestSummary };
 
 /** Name of a request created with "+ Request"; the user renames it right away. */
 const NEW_REQUEST_NAME = 'My new snappy API';
+
+const saveKey = (id: number) => `request:${id}`;
 
 /**
  * The request service: the app's typed API for every request operation,
@@ -24,6 +27,7 @@ export class RequestApiService {
   private readonly commands = inject(CommandApiService);
   private readonly bus = inject(ChangeBus);
   private readonly toasts = inject(ToastService);
+  private readonly autoSave = inject(AutoSave);
   private readonly scriptApi = inject(ScriptApiService);
   private readonly favouriteApi = inject(FavouriteApiService);
   private readonly collectionApi = inject(CollectionApiService);
@@ -152,7 +156,13 @@ export class RequestApiService {
     return copies ?? [];
   }
 
+  /** The request as saved, including edits still waiting to be saved. */
   async getFull(id: number): Promise<HttpRequest> {
+    await this.autoSave.flush(saveKey(id));
+    return this.fetchFull(id);
+  }
+
+  private fetchFull(id: number): Promise<HttpRequest> {
     return this.commands.execute<HttpRequest>('request.get', { id });
   }
 
@@ -162,21 +172,28 @@ export class RequestApiService {
     return result ?? [];
   }
 
-  // Saves of one request run one after another, each on the request as last
-  // saved, so they land in the order they were made and never undo each other.
-  private readonly saveQueues = new Map<number, Promise<unknown>>();
-
-  /** Changes some fields of a saved request. */
-  saveFields(id: number, changes: Partial<HttpRequest>): Promise<HttpRequest> {
-    const save = async () => this.update({ ...(await this.getFull(id)), ...changes });
-    const saved = (this.saveQueues.get(id) ?? Promise.resolve()).then(save, save);
-    this.saveQueues.set(id, saved.catch(() => undefined));
-    return saved;
+  /** Saves typed changes to some fields once typing pauses; `onSaved` gets the saved request. */
+  editFields(id: number, changes: Partial<HttpRequest>, onSaved?: (saved: HttpRequest) => void): void {
+    this.autoSave.change<HttpRequest>(saveKey(id), changes, async (all) => {
+      const saved = await this.saveOver(id, all);
+      onSaved?.(saved);
+      return saved;
+    });
   }
 
-  /** Resolves once every save of the request made so far has landed. */
-  async whenSaved(id: number): Promise<void> {
-    await this.saveQueues.get(id);
+  /** Saves changes to some fields now, together with any typed ones still waiting. */
+  saveFields(id: number, changes: Partial<HttpRequest>): Promise<HttpRequest> {
+    return this.autoSave.saveNow<HttpRequest, HttpRequest>(saveKey(id), changes, (all) => this.saveOver(id, all));
+  }
+
+  /** Each save starts from the request as last saved, so fields saved apart never undo each other. */
+  private async saveOver(id: number, changes: Partial<HttpRequest>): Promise<HttpRequest> {
+    return this.update({ ...(await this.fetchFull(id)), ...changes });
+  }
+
+  /** Changes typed into the request that aren't saved yet; newer than any save's reply. */
+  unsavedFields(id: number): Partial<HttpRequest> {
+    return (this.autoSave.pending(saveKey(id)) ?? {}) as Partial<HttpRequest>;
   }
 
   async update(req: HttpRequest): Promise<HttpRequest> {

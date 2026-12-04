@@ -87,6 +87,9 @@ export abstract class RequestDrawerTabBase<T> {
   /** Persists `value` onto every given request. */
   protected abstract saveFor(requests: HttpRequest[], value: T): Promise<void>;
 
+  /** The request fields that hold `value`. */
+  protected abstract fieldsOf(value: T): Partial<HttpRequest>;
+
   /** Called after a successful load; `value` is null when the selection mismatches. */
   protected onLoaded(_requests: HttpRequest[], _value: T | null): void {}
 
@@ -148,6 +151,17 @@ export abstract class RequestDrawerTabBase<T> {
     } finally {
       this.saving.set(false);
     }
+  }
+
+  /** Saves a typed value onto the one selected request once typing pauses. */
+  protected edit(value: T): void {
+    const [request] = this.requests();
+    if (!request) return;
+    this.requestApi.editFields(request.id, this.fieldsOf(value), (saved) => {
+      const shown = { ...saved, ...this.requestApi.unsavedFields(saved.id) };
+      this.requests.update((list) => list.map((r) => (r.id === shown.id ? shown : r)));
+      this.applySaved([shown]);
+    });
   }
 
   private isStale(active: HttpRequest): boolean {

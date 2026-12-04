@@ -1,6 +1,7 @@
 import { Injectable, inject, signal } from '@angular/core';
 import { CommandApiService } from './command.service';
 import { ChangeBus } from './change-bus.service';
+import { AutoSave } from './auto-save.service';
 
 export interface EnvironmentVariable {
   id: number;
@@ -18,6 +19,13 @@ export type VariableOrder = 'user' | 'key';
 
 const ORDER_KEY = 'snaprq.variables.order';
 
+interface VariableEdit {
+  key: string;
+  value?: string;
+}
+
+const saveKey = (id: number) => `variable:${id}`;
+
 /**
  * The app's typed API for environment variables.
  */
@@ -25,6 +33,7 @@ const ORDER_KEY = 'snaprq.variables.order';
 export class EnvironmentVariableApiService {
   private readonly commands = inject(CommandApiService);
   private readonly bus = inject(ChangeBus);
+  private readonly autoSave = inject(AutoSave);
   private environmentId: number | null = null;
   // A load sent before a create or reorder can reply after it with the older
   // list, so only the newest load started after them is applied.
@@ -60,6 +69,9 @@ export class EnvironmentVariableApiService {
       const shown = new Map(this.variables().map((v, i) => [v.id, i]));
       list = [...list].sort((a, b) => (shown.get(a.id) ?? -1) - (shown.get(b.id) ?? -1));
     }
+    // A reload is older than what's typed but not saved yet.
+    const shownNow = new Map(this.variables().map((v) => [v.id, v]));
+    list = list.map((v) => (this.autoSave.isUnsaved(saveKey(v.id)) ? (shownNow.get(v.id) ?? v) : v));
     this.variables.set(list);
   }
 
@@ -82,17 +94,20 @@ export class EnvironmentVariableApiService {
   }
 
   /**
-   * Changes a variable's key and, when `value` is given, its value. Leave the
-   * value out to rename a secret without touching it.
+   * Saves a variable's key and, when `value` is given, its value, once typing
+   * pauses. Leave the value out to rename a secret without touching it. The
+   * list already shows the edit, so the reply isn't written back over newer typing.
    */
-  async update(id: number, key: string, value?: string): Promise<EnvironmentVariable> {
-    const updated = await this.commands.execute<EnvironmentVariable>('variable.update', { id, key, value });
-    this.variables.update(list => list.map(v => (v.id === updated.id ? updated : v)));
-    return updated;
+  edit(id: number, key: string, value?: string): void {
+    const changes: VariableEdit = value === undefined ? { key } : { key, value };
+    this.autoSave.change<VariableEdit>(saveKey(id), changes, (all) =>
+      this.commands.execute('variable.update', { id, ...all }),
+    );
   }
 
   /** Makes a variable secret (encrypting its value) or plain again. */
   async setSecret(id: number, secret: boolean): Promise<EnvironmentVariable> {
+    await this.autoSave.flush(saveKey(id));
     const updated = await this.commands.execute<EnvironmentVariable>('variable.set_secret', { id, secret });
     this.variables.update(list => list.map(v => (v.id === updated.id ? updated : v)));
     return updated;
@@ -100,10 +115,12 @@ export class EnvironmentVariableApiService {
 
   /** A secret's value, decrypted, for the reveal button. */
   async reveal(id: number): Promise<string> {
+    await this.autoSave.flush(saveKey(id));
     return this.commands.execute<string>('variable.reveal', { id });
   }
 
   async delete(id: number): Promise<void> {
+    this.autoSave.cancel(saveKey(id));
     await this.commands.execute('variable.delete', { id });
   }
 

@@ -46,15 +46,15 @@ export class RequestBodyTab extends RequestCodeTabBase<BodyValue> {
     return a.body === b.body && a.bodyType === b.bodyType && a.bodyForm === b.bodyForm;
   }
 
+  protected override fieldsOf(value: BodyValue): Partial<HttpRequest> {
+    return { body: value.body, body_type: value.bodyType, body_form: value.bodyForm };
+  }
+
 protected override async saveFor(requests: HttpRequest[], value: BodyValue): Promise<void> {
   // A single edit is a normal request update: not undoable
   // Only a real multi-selection edit is a bulk operation worth an undo step.
   if (requests.length === 1) {
-    await this.requestApi.saveFields(requests[0].id, {
-      body: value.body,
-      body_type: value.bodyType,
-      body_form: value.bodyForm,
-    });
+    await this.requestApi.saveFields(requests[0].id, this.fieldsOf(value));
     return;
   }
   await this.requestApi.bulkUpdateBody(

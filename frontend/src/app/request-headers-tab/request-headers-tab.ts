@@ -36,11 +36,15 @@ export class RequestHeadersTab extends RequestCodeTabBase<string> {
 
   protected override async saveFor(requests: HttpRequest[], value: string): Promise<void> {
     if (requests.length === 1) {
-      await this.requestApi.saveFields(requests[0].id, { request_headers: value });
+      await this.requestApi.saveFields(requests[0].id, this.fieldsOf(value));
       return;
     }
     const ids = requests.map((req) => req.id);
     await this.requestApi.bulkUpdateHeaders(ids, value);
+  }
+
+  protected override fieldsOf(value: string): Partial<HttpRequest> {
+    return { request_headers: value };
   }
 
   protected override emptyValue(): string {

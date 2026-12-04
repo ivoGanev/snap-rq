@@ -11,6 +11,7 @@ import (
 	"os/exec"
 	"path/filepath"
 	"runtime"
+	"sync"
 	"time"
 
 	"snap-rq/backend/backup"
@@ -27,6 +28,7 @@ import (
 	"snap-rq/backend/selfupdate"
 
 	"github.com/wailsapp/wails/v3/pkg/application"
+	"github.com/wailsapp/wails/v3/pkg/events"
 	"github.com/wailsapp/wails/v3/pkg/updater"
 	"github.com/wailsapp/wails/v3/pkg/updater/providers/github"
 )
@@ -163,6 +165,7 @@ func main() {
 		Mac: application.MacOptions{
 			ApplicationShouldTerminateAfterLastWindowClosed: true,
 		},
+		ShouldQuit: func() bool { return appService.holdForSaves(func() { appService.app.Quit() }) },
 	})
 
 	updaterService.app = app
@@ -220,6 +223,11 @@ func main() {
 		BackgroundColour: application.NewRGB(6, 7, 15),
 		URL:              "/",
 	})
+	win.RegisterHook(events.Common.WindowClosing, func(e *application.WindowEvent) {
+		if !appService.holdForSaves(win.Close) {
+			e.Cancel()
+		}
+	})
 
 	go func() {
 		for {
@@ -241,6 +249,47 @@ func jsonUnmarshal(raw string, dest any) error {
 // AppService exposes app-level actions to the frontend.
 type AppService struct {
 	app *application.App
+
+	closeMu sync.Mutex
+	// saved is set once the frontend has saved what the user typed, so closing can go ahead.
+	saved   bool
+	holding bool
+	finish  func()
+}
+
+// waitForSavesMax bounds how long closing waits for the frontend, so a stuck page can't keep the app open.
+const waitForSavesMax = 3 * time.Second
+
+// holdForSaves reports whether closing may go ahead. If not, it asks the
+// frontend to save what's still waiting, and runs finish once it has.
+func (s *AppService) holdForSaves(finish func()) bool {
+	s.closeMu.Lock()
+	defer s.closeMu.Unlock()
+	if s.saved {
+		return true
+	}
+	if !s.holding {
+		s.holding = true
+		s.finish = finish
+		s.app.Event.Emit("app:closing")
+		time.AfterFunc(waitForSavesMax, s.Saved)
+	}
+	return false
+}
+
+// Saved is called by the frontend once its edits are saved; a held close or quit goes ahead.
+func (s *AppService) Saved() {
+	s.closeMu.Lock()
+	if s.saved {
+		s.closeMu.Unlock()
+		return
+	}
+	s.saved = true
+	finish := s.finish
+	s.closeMu.Unlock()
+	if finish != nil {
+		finish()
+	}
 }
 
 // Restart starts a new SnapRQ and quits this one, e.g. to finish restoring a

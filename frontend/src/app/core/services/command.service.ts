@@ -9,6 +9,7 @@ import type {
   UndoResult,
 } from '../../../../bindings/snap-rq/backend/commands/models';
 import { ToastService } from './toast.service';
+import { AutoSave } from './auto-save.service';
 
 export type { CommandInfo, Status, StepInfo, StepList, UndoResult };
 
@@ -20,6 +21,7 @@ export type { CommandInfo, Status, StepInfo, StepList, UndoResult };
 @Injectable({ providedIn: 'root' })
 export class CommandApiService {
   private readonly toasts = inject(ToastService);
+  private readonly autoSave = inject(AutoSave);
 
   readonly undoSteps = signal(0);
   readonly redoSteps = signal(0);
@@ -123,11 +125,14 @@ export class CommandApiService {
     });
   }
 
+  /** Saves what's still waiting first, so undo starts from what's on screen. */
   async undo(): Promise<UndoResult> {
+    await this.autoSave.flushAll();
     return Commands.CommandService.Undo();
   }
 
   async redo(): Promise<UndoResult> {
+    await this.autoSave.flushAll();
     return Commands.CommandService.Redo();
   }
 

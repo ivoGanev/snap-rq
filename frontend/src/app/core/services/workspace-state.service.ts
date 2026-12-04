@@ -1,5 +1,6 @@
 import { computed, effect, Injectable, inject, signal } from '@angular/core';
 import { RequestApiService, type HttpRequest, type HttpResponse } from './request.service';
+import { AutoSave } from './auto-save.service';
 import { FavouriteApiService, type FavouriteCollection } from './favourite.service';
 import { BinApiService, type HttpBinnedRequestSummary } from './bin.service';
 import { EnvironmentVariableApiService } from './environment-variable.service';
@@ -23,6 +24,7 @@ import type { Environment } from './environment.service';
 @Injectable({ providedIn: 'root' })
 export class WorkspaceStateService {
   private readonly requestApi = inject(RequestApiService);
+  private readonly autoSave = inject(AutoSave);
   private readonly favouriteApi = inject(FavouriteApiService);
   private readonly binApi = inject(BinApiService);
   private readonly envVarApi = inject(EnvironmentVariableApiService);
@@ -207,8 +209,8 @@ export class WorkspaceStateService {
   async sendRequest(req: HttpRequest, event: Event): Promise<void> {
     event.stopPropagation();
     try {
-      // Send the saved request, once the edits already made have landed.
-      await this.requestApi.whenSaved(req.id);
+      // Send the saved request, with the variables and scripts it uses: let every edit land first.
+      await this.autoSave.flushAll();
       await this.requestApi.send(await this.requestApi.getFull(req.id));
     } catch (err) {
       console.error(err);

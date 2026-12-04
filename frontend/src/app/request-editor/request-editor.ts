@@ -10,6 +10,9 @@ import { RequestBodyEditor, type BodyKind } from '../request-body-editor/request
 import { RequestHeadersEditor } from '../request-headers-editor/request-headers-editor';
 import { CodeEditor } from '../code-editor/code-editor';
 
+/** Fields saved once typing pauses; the rest (method, body type) save on the spot. */
+const TYPED_FIELDS = new Set<keyof HttpRequest>(['name', 'url', 'request_headers', 'body', 'body_form']);
+
 @Component({
   selector: 'app-request-editor',
   imports: [FormsModule, Select, RequestBodyEditor, RequestHeadersEditor, CodeEditor],
@@ -65,30 +68,38 @@ export class RequestEditor {
     const draft = this.draftRequest();
     if (!draft) return;
 
-    const updated = { ...draft, [field]: value };
-    this.draftRequest.set(updated);
-
+    this.draftRequest.set({ ...draft, [field]: value });
+    const changes = { [field]: value } as Partial<HttpRequest>;
+    if (TYPED_FIELDS.has(field)) {
+      this.requestApi.editFields(draft.id, changes, (saved) => this.showSaved(saved));
+      return;
+    }
     try {
-      const saved = await this.requestApi.saveFields(draft.id, { [field]: value } as Partial<HttpRequest>);
-      this.state.selectedRequest.set(saved);
-
-      const favList = this.favouriteApi.requests();
-      const favIndex = favList.findIndex((r) => r.id === saved.id);
-      if (favIndex !== -1) {
-        // `saved` carries the collection-scoped membership fields; preserve the
-        // favourite-scoped ones so editing a request doesn't reset its colour
-        // or position within the favourite collection.
-        const existing = favList[favIndex];
-        const newFavList = [...favList];
-        newFavList[favIndex] = {
-          ...saved,
-          user_sort_order: existing.user_sort_order,
-          user_color: existing.user_color,
-        };
-        this.favouriteApi.requests.set(newFavList);
-      }
+      this.showSaved(await this.requestApi.saveFields(draft.id, changes));
     } catch (err) {
       console.error(err);
+    }
+  }
+
+  /** Shows a saved request, keeping what's been typed since over it. */
+  private showSaved(saved: HttpRequest): void {
+    const shown = { ...saved, ...this.requestApi.unsavedFields(saved.id) };
+    if (this.state.selectedRequest()?.id === shown.id) this.state.selectedRequest.set(shown);
+
+    const favList = this.favouriteApi.requests();
+    const favIndex = favList.findIndex((r) => r.id === shown.id);
+    if (favIndex !== -1) {
+      // `saved` carries the collection-scoped membership fields; preserve the
+      // favourite-scoped ones so editing a request doesn't reset its colour
+      // or position within the favourite collection.
+      const existing = favList[favIndex];
+      const newFavList = [...favList];
+      newFavList[favIndex] = {
+        ...shown,
+        user_sort_order: existing.user_sort_order,
+        user_color: existing.user_color,
+      };
+      this.favouriteApi.requests.set(newFavList);
     }
   }
 
