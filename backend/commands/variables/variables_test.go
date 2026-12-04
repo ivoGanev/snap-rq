@@ -4,6 +4,7 @@ import (
 	"database/sql"
 	"encoding/json"
 	"path/filepath"
+	"reflect"
 	"strings"
 	"testing"
 
@@ -256,5 +257,25 @@ func TestAnExistingInvalidNameKeepsItsValueEditable(t *testing.T) {
 	f.run("variable.update", map[string]any{"id": id, "key": "old name", "value": "y"})
 	if value, _ := f.stored(id); value != "y" {
 		t.Errorf("stored %q, want the edited value", value)
+	}
+}
+
+func TestListOrders(t *testing.T) {
+	f := newFixture(t)
+	for _, key := range []string{"zeta", "", "Alpha"} {
+		f.run("variable.create", map[string]any{"environment_id": f.envID, "key": key, "value": ""})
+	}
+	list := func(order string) []string {
+		var keys []string
+		for _, v := range f.run("variable.list", map[string]any{"environment_id": f.envID, "order": order}).([]models.EnvironmentVariable) {
+			keys = append(keys, v.Key)
+		}
+		return keys
+	}
+	if got, want := list("user"), []string{"Alpha", "", "zeta"}; !reflect.DeepEqual(got, want) {
+		t.Errorf("user order %q, want newest first %q", got, want)
+	}
+	if got, want := list("key"), []string{"", "Alpha", "zeta"}; !reflect.DeepEqual(got, want) {
+		t.Errorf("key order %q, want %q", got, want)
 	}
 }

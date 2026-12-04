@@ -120,6 +120,7 @@ var All = []commands.Factory{
 	variables.NewCreate,
 	variables.NewUpdate,
 	variables.NewDelete,
+	variables.NewReorder,
 	variables.NewSetSecret,
 	variables.NewReveal,
 	backups.NewSettings,

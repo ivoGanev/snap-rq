@@ -47,7 +47,7 @@ func (c Delete) Snapshot(input json.RawMessage) (any, error) {
 
 	rows, err := c.tx.Query(
 		`SELECT id, environment_id, key, value, secret FROM environment_variables
-		 WHERE environment_id = ? ORDER BY id`, in.ID)
+		 WHERE environment_id = ? ORDER BY user_sort_order, id`, in.ID)
 	if err != nil {
 		return nil, err
 	}
@@ -99,10 +99,11 @@ func (c Delete) Undo(snapshot, _ json.RawMessage) error {
 	); err != nil {
 		return err
 	}
-	for _, v := range saved.Variables {
+	// The snapshot lists the variables in the user's order.
+	for i, v := range saved.Variables {
 		if _, err := c.tx.Exec(
-			`INSERT INTO environment_variables (id, environment_id, key, value, secret) VALUES (?, ?, ?, ?, ?)`,
-			v.ID, v.EnvironmentID, v.Key, v.Value, v.Secret,
+			`INSERT INTO environment_variables (id, environment_id, key, value, secret, user_sort_order) VALUES (?, ?, ?, ?, ?, ?)`,
+			v.ID, v.EnvironmentID, v.Key, v.Value, v.Secret, i,
 		); err != nil {
 			return err
 		}

@@ -8,8 +8,9 @@ import (
 	"snap-rq/backend/models"
 )
 
-// list.go — an environment's variables, ordered by key. Secret values are
-// left out (see forFrontend); nothing is decrypted.
+// list.go — an environment's variables, in the order the user dragged them
+// into or by key. Secret values are left out (see forFrontend); nothing is
+// decrypted.
 
 type List struct{ tx *sql.Tx }
 
@@ -21,14 +22,19 @@ func (List) Info() commands.Info {
 
 func (c List) Run(input json.RawMessage) (any, error) {
 	var in struct {
-		EnvironmentID int64 `json:"environment_id"`
+		EnvironmentID int64  `json:"environment_id"`
+		Order         string `json:"order"`
 	}
 	if err := json.Unmarshal(input, &in); err != nil {
 		return nil, err
 	}
+	orderBy := "user_sort_order, id"
+	if in.Order == "key" {
+		orderBy = "key COLLATE NOCASE, id"
+	}
 	rows, err := c.tx.Query(
 		`SELECT id, environment_id, key, value, secret FROM environment_variables
-		 WHERE environment_id = ? ORDER BY key`, in.EnvironmentID)
+		 WHERE environment_id = ? ORDER BY `+orderBy, in.EnvironmentID)
 	if err != nil {
 		return nil, err
 	}

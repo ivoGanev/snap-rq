@@ -162,6 +162,10 @@ func OpenWith(dbPath string, beforeMigrate func(*sql.DB)) (*sql.DB, error) {
 		return nil, fmt.Errorf("migrating database: %w", err)
 	}
 
+	if err := addVariableSortOrderColumn(db); err != nil {
+		return nil, fmt.Errorf("migrating database: %w", err)
+	}
+
 	if err := addScriptRunColumns(db); err != nil {
 		return nil, fmt.Errorf("migrating database: %w", err)
 	}
@@ -968,6 +972,19 @@ func addVariableSecretColumn(db *sql.DB) error {
 		return fmt.Errorf("adding secret column to environment_variables: %w", err)
 	}
 	return nil
+}
+
+// addVariableSortOrderColumn adds the order the user drags variables into.
+// Existing variables keep the order they were created in.
+func addVariableSortOrderColumn(db *sql.DB) error {
+	if columnExists(db, "environment_variables", "user_sort_order") {
+		return nil
+	}
+	if _, err := db.Exec("ALTER TABLE environment_variables ADD COLUMN user_sort_order INTEGER NOT NULL DEFAULT 0"); err != nil {
+		return fmt.Errorf("adding user_sort_order column to environment_variables: %w", err)
+	}
+	_, err := db.Exec("UPDATE environment_variables SET user_sort_order = id")
+	return err
 }
 
 // addUsageScoreColumn adds how much each request is used lately: a score

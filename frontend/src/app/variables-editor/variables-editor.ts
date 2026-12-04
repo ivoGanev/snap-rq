@@ -1,6 +1,5 @@
 import {
   Component,
-  computed,
   effect,
   ElementRef,
   inject,
@@ -9,27 +8,26 @@ import {
   viewChild,
 } from '@angular/core';
 import { FormsModule } from '@angular/forms';
+import { CdkDrag, CdkDragHandle, CdkDropList, moveItemInArray, type CdkDragDrop } from '@angular/cdk/drag-drop';
 import { WorkspaceStateService } from '../core/services/workspace-state.service';
 import { EnvironmentApiService, type Environment } from '../core/services/environment.service';
 import {
   EnvironmentVariableApiService,
   type EnvironmentVariable,
+  type VariableOrder,
 } from '../core/services/environment-variable.service';
 import { ConfirmService } from '../core/services/confirm.service';
 import { SecretsApiService } from '../core/services/secrets.service';
 import { RecoveryKeyDialog } from '../dialogs/recovery-key-dialog/recovery-key-dialog';
 import { isValidVariableName, variableNameError } from '../core/models/environment-context';
 
-type SortColumn = 'key' | 'value';
-type SortDirection = 'asc' | 'desc';
-
 /**
  * Spreadsheet-style editor for environment variables with environment switching,
- * sorting, inline editing, and quick add/delete.
+ * the user's order or key order, inline editing, and quick add/delete.
  */
 @Component({
   selector: 'app-variables-editor',
-  imports: [FormsModule, RecoveryKeyDialog],
+  imports: [FormsModule, RecoveryKeyDialog, CdkDropList, CdkDrag, CdkDragHandle],
   templateUrl: './variables-editor.html',
   styleUrl: './variables-editor.scss',
 })
@@ -41,12 +39,16 @@ export class VariablesEditor {
   protected readonly secretsApi = inject(SecretsApiService);
 
   readonly close = output<void>();
+  private readonly host = inject<ElementRef<HTMLElement>>(ElementRef);
 
   protected readonly environments = this.environmentApi.environments;
   protected readonly variables = this.variableApi.variables;
 
-  readonly sortColumn = signal<SortColumn | null>(null);
-  readonly sortDirection = signal<SortDirection>('asc');
+  protected readonly order = this.variableApi.order;
+
+  protected readonly renamingId = signal<number | null>(null);
+  protected readonly renameValue = signal('');
+  private readonly renameInput = viewChild<ElementRef<HTMLInputElement>>('renameInput');
 
   readonly newEnvironmentInputOpen = signal(false);
   readonly newEnvironmentName = signal('');
@@ -70,15 +72,6 @@ export class VariablesEditor {
   readonly deleteConfirmOpen = signal(false);
   readonly environmentPendingDelete = signal<Environment | null>(null);
 
-  readonly sortedVariables = computed<EnvironmentVariable[]>(() => {
-    const vars = [...this.variables()];
-    const column = this.sortColumn();
-    if (!column) return vars;
-
-    const direction = this.sortDirection() === 'asc' ? 1 : -1;
-    return vars.sort((a, b) => a[column].localeCompare(b[column]) * direction);
-  });
-
   constructor() {
     void this.secretsApi.refresh();
 
@@ -90,28 +83,31 @@ export class VariablesEditor {
     });
   }
 
-  activeEnvironmentName(): string {
-    return this.state.selectedEnvironment()?.name ?? 'None';
-  }
-
   isDefaultEnvironment(env: Environment): boolean {
     return env.name.toLowerCase() === 'default';
   }
 
-  // ---------- Sorting ----------
+  // ---------- Order ----------
 
-  toggleSort(column: SortColumn): void {
-    if (this.sortColumn() === column) {
-      this.sortDirection.update((d) => (d === 'asc' ? 'desc' : 'asc'));
-    } else {
-      this.sortColumn.set(column);
-      this.sortDirection.set('asc');
-    }
+  protected setOrder(order: VariableOrder): void {
+    void this.variableApi.setOrder(order);
   }
 
-  sortIndicator(column: SortColumn): '' | 'asc' | 'desc' {
-    if (this.sortColumn() !== column) return '';
-    return this.sortDirection();
+  protected async drop(event: CdkDragDrop<EnvironmentVariable[]>): Promise<void> {
+    // CDK resets the rows it slid aside as it drops; without this they'd slide back.
+    const list = event.container.element.nativeElement;
+    list.classList.add('is-dropped');
+    requestAnimationFrame(() => requestAnimationFrame(() => list.classList.remove('is-dropped')));
+    const env = this.state.selectedEnvironment();
+    if (!env || event.previousIndex === event.currentIndex) return;
+    const next = [...this.variables()];
+    moveItemInArray(next, event.previousIndex, event.currentIndex);
+    this.variableApi.variables.set(next);
+    try {
+      await this.variableApi.reorder(env.id, next.map((v) => v.id));
+    } catch (err) {
+      console.error(err);
+    }
   }
 
   // ---------- Environment switching ----------
@@ -160,6 +156,32 @@ export class VariablesEditor {
       console.error(err);
     } finally {
       this.state.loading.set(false);
+    }
+  }
+
+  // ---------- Environment rename ----------
+
+  protected startRename(env: Environment): void {
+    if (this.isDefaultEnvironment(env)) return;
+    this.renameValue.set(env.name);
+    this.renamingId.set(env.id);
+    setTimeout(() => this.renameInput()?.nativeElement.select());
+  }
+
+  protected cancelRename(): void {
+    this.renamingId.set(null);
+  }
+
+  protected async saveRename(env: Environment): Promise<void> {
+    // Enter saves, then the input's removal blurs it: only the first call counts.
+    if (this.renamingId() !== env.id) return;
+    this.renamingId.set(null);
+    const name = this.renameValue().trim();
+    if (!name || name === env.name) return;
+    try {
+      await this.environmentApi.update({ ...env, name });
+    } catch (err) {
+      console.error(err);
     }
   }
 
@@ -216,10 +238,25 @@ export class VariablesEditor {
         key: '',
         value: '',
       });
-      this.variableApi.variables.update((list) => [...list, created]);
+      // The change event's reload can land before this reply and already list it.
+      this.variableApi.variables.update((list) => (list.some((v) => v.id === created.id) ? list : [created, ...list]));
+      setTimeout(() => this.focusNewKey(created.id));
     } catch (err) {
       console.error(err);
     }
+  }
+
+  /**
+   * Scrolls the new row to just under the sticky header and add row, then puts
+   * the caret in its key. Left to focus(), WebKit scrolls it under them.
+   */
+  private focusNewKey(id: number): void {
+    const input = this.host.nativeElement.querySelector<HTMLInputElement>(`[data-key-of="${id}"]`);
+    const row = input?.closest('tr');
+    const table = row?.closest('table');
+    if (!input || !row || !table?.tHead || !table.parentElement) return;
+    table.parentElement.scrollTop = row.offsetTop - table.tHead.offsetHeight;
+    input.focus({ preventScroll: true });
   }
 
   /** Why the variable's name can't stand, or null. Names already shared are flagged on every copy. */
@@ -274,7 +311,7 @@ export class VariablesEditor {
 
   protected secretPlaceholder(variable: EnvironmentVariable): string {
     if (this.focusedSecret() === variable.id) return 'Enter new value…';
-    return variable.has_value ? '••••••••••••' : 'Value';
+    return variable.has_value ? '••••••••••••' : '';
   }
 
   async toggleSecret(variable: EnvironmentVariable): Promise<void> {

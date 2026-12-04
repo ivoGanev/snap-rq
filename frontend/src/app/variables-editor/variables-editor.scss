@@ -1,142 +1,202 @@
 @use '../../styles/buttons' as btn;
 
 .variables-editor {
-  width: min(720px, calc(100vw - 2 * var(--s-4)));
-  height: min(720px, calc(100vh - 2 * var(--s-4)));
+  width: min(1000px, calc(100vw - 2 * var(--s-4)));
+  height: calc(100dvh - 2 * var(--s-4));
+  max-height: none;
   display: flex;
   flex-direction: column;
   overflow: hidden;
 }
 
-.variables-editor-header {
-  flex: 0 0 auto;
+// Two columns, environments and variables, divided by one line from top to
+// bottom. Their title rows and their header rows share heights, so they line up.
+.variables-editor-body {
+  --title-row: 56px;
+  --header-row: 40px;
+  --row: 30px;
+  // The surface colour is slightly translucent; doubled, rows scrolling under the
+  // sticky header and add row don't show through.
+  --sticky-bg: linear-gradient(var(--surface-solid), var(--surface-solid)), var(--surface-solid);
+  --row-tint: color-mix(in srgb, var(--text) 4%, transparent);
+  flex: 1 1 auto;
+  display: flex;
+  min-height: 0;
 }
 
-.variables-editor-body {
+.title-row {
+  flex: 0 0 var(--title-row);
+  display: flex;
+  align-items: center;
+  padding: 0 var(--s-4);
+}
+
+.title-row--close {
+  justify-content: flex-end;
+  padding: 0;
+}
+
+.variables-main {
   flex: 1 1 auto;
   display: flex;
   flex-direction: column;
+  min-width: 0;
   min-height: 0;
-  padding: var(--s-3) var(--s-4);
-  gap: var(--s-3);
+  padding: 0 var(--s-4) var(--s-3) var(--s-3);
 }
 
-.environment-chips {
+// A fixed-width column of same-height rows: long names end in an ellipsis and
+// many environments scroll, so nothing beside the list moves.
+.environment-list {
+  flex: 0 0 200px;
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+  min-height: 0;
+  border-right: 1px solid var(--glass-border);
+}
+
+.environment-list-header {
   flex: 0 0 auto;
   display: flex;
-  flex-wrap: wrap;
   align-items: center;
-  gap: var(--s-2);
+  justify-content: space-between;
+  height: var(--header-row);
+  padding: 0 var(--s-2) 0 var(--s-4);
+  border-bottom: 1px solid var(--glass-border);
 }
 
-.environment-chip {
-  display: inline-flex;
+.environment-list-title {
+  font-size: 0.75rem;
+  font-weight: 600;
+  color: var(--muted);
+}
+
+.environment-list-items {
+  flex: 1 1 auto;
+  min-height: 0;
+  overflow-y: auto;
+  padding: var(--s-1) 0;
+}
+
+.environment-item {
+  display: flex;
   align-items: center;
-  gap: 4px;
-  padding: var(--btn-pad-sm);
+  gap: 2px;
+  height: var(--row);
+  padding: 0 var(--s-2) 0 var(--s-4);
   font-size: 0.8125rem;
-  font-weight: 700;
-  color: var(--text);
-  background: var(--glass-strong);
-  border: 1px solid var(--glass-border);
-  border-radius: 999px;
+  font-weight: 600;
+  color: var(--muted);
   cursor: pointer;
   transition:
-    background 0.15s ease,
-    border-color 0.15s ease;
+    color 0.15s ease,
+    background 0.15s ease;
   --wails-draggable: no-drag;
-  @include btn.btn-chip;
 }
 
-.environment-chip:hover {
-  background: var(--hover-highlight);
+.environment-item:hover {
+  color: var(--text);
+  background: var(--hover-bg);
 }
 
-.environment-chip.is-active {
-  background: var(--grad);
-  border-color: transparent;
+.environment-item.is-active {
+  color: var(--text);
+  background: var(--hover-bg);
+  box-shadow: inset 2px 0 0 var(--accent-3, var(--accent));
 }
 
-.environment-chip-delete {
+.environment-item-name {
+  flex: 1 1 auto;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.environment-item-input {
+  width: 100%;
+  min-width: 0;
+  padding: 3px 6px;
+  font: inherit;
+  color: var(--text);
+  background: var(--input-bg);
+  border: 1px solid var(--selected-border);
+  border-radius: 4px;
+  outline: none;
+}
+
+.environment-item-action {
+  flex: 0 0 auto;
   display: inline-flex;
   align-items: center;
   justify-content: center;
-  width: 16px;
-  height: 16px;
-  margin-left: 2px;
-  font-size: 0.875rem;
-  font-weight: 700;
+  width: 22px;
+  height: 22px;
+  padding: 0;
   color: var(--muted);
-  border-radius: 50%;
+  background: transparent;
+  border: none;
+  border-radius: 4px;
+  cursor: pointer;
   transition:
     color 0.15s ease,
     background 0.15s ease;
 }
 
-.environment-chip:hover .environment-chip-delete {
-  color: var(--text);
+.environment-item-action svg {
+  width: 12px;
+  height: 12px;
 }
 
-.environment-chip-delete:hover {
+.environment-item-action:hover {
+  color: var(--text);
   background: var(--hover-highlight);
 }
 
-.environment-chip--add {
+.environment-item-action--delete:hover {
+  color: var(--danger-text);
+  background: var(--danger-bg);
+}
+
+.dialog-close {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 30px;
+  height: 30px;
+  padding: 0;
   color: var(--muted);
   background: transparent;
-}
-
-.environment-chip--add:hover {
-  color: var(--text);
-  background: var(--glass-strong);
-}
-
-.new-environment-form {
-  display: inline-flex;
-}
-
-.new-environment-input {
-  width: 140px;
-  padding: 5px var(--s-2);
-  font-size: 0.8125rem;
-  font-weight: 700;
-  color: var(--text);
-  background: var(--input-bg);
-  border: 1px solid var(--glass-border);
-  border-radius: 999px;
-  outline: none;
-}
-
-.new-environment-input:focus {
-  border-color: var(--selected-border);
-}
-
-.variables-toolbar {
-  flex: 0 0 auto;
-  display: flex;
-  justify-content: flex-start;
-}
-
-.variable-add-button {
-  padding: var(--btn-pad-md);
-  font-size: 0.8125rem;
-  font-weight: 700;
-  color: var(--on-accent);
-  background: var(--grad);
   border: none;
-  border-radius: var(--radius);
+  border-radius: 6px;
   cursor: pointer;
-  transition: filter 0.15s ease;
+  transition:
+    color 0.12s ease,
+    background 0.12s ease;
   --wails-draggable: no-drag;
-  @include btn.btn-primary;
+}
+
+.dialog-close svg {
+  width: 16px;
+  height: 16px;
+}
+
+.dialog-close:hover {
+  color: var(--text);
+  background: var(--hover-highlight);
+}
+.variables-table-frame {
+  position: relative;
+  flex: 1 1 auto;
+  display: flex;
+  min-height: 0;
 }
 
 .variables-table-wrapper {
   flex: 1 1 auto;
   overflow: auto;
   min-height: 0;
-  border: 1px solid var(--glass-border);
-  border-radius: var(--radius);
 }
 
 .variables-table {
@@ -147,67 +207,196 @@
   font-size: 0.875rem;
 }
 
-.variables-header {
+// The toolbar is the table's sticky top row.
+.variables-toolbar {
   position: sticky;
   top: 0;
   z-index: 10;
-  padding: var(--s-2) var(--s-3);
-  text-align: left;
+  height: var(--header-row);
+  padding: 0 var(--s-2) 0 0;
+  background: var(--sticky-bg);
+}
+
+.variables-toolbar-inner {
+  display: flex;
+  align-items: center;
+  gap: var(--s-2);
+}
+
+// The selected environment heads the table; clicking it renames it in place.
+// Name and input share one box, so renaming moves nothing around them.
+.environment-title,
+.environment-title-input {
+  flex: 1 1 0;
+  min-width: 0;
+  height: 28px;
+  margin-left: -7px;
+  padding: 0 6px;
+  font: inherit;
+  font-size: 0.875rem;
   font-weight: 700;
   color: var(--text);
-  background: var(--surface-solid);
-  border-bottom: 1px solid var(--glass-border);
-  cursor: pointer;
-  user-select: none;
+  border: 1px solid transparent;
+  border-radius: 4px;
+}
+
+// Default is plain text, the others a button: one line height centres both alike.
+.environment-title {
+  display: block;
+  line-height: 26px;
+  overflow: hidden;
+  text-align: left;
+  text-overflow: ellipsis;
   white-space: nowrap;
+  background: transparent;
+}
+
+.environment-title.is-renamable {
+  cursor: text;
   --wails-draggable: no-drag;
 }
 
-.variables-header:hover {
-  background: var(--glass-strong);
-}
-
-.variables-header--key {
-  width: 40%;
-}
-
-.variables-header--value {
-  width: 52%;
-}
-
-.variables-header--action {
-  width: 8%;
-}
-
-.sort-arrow {
-  display: inline-block;
-  margin-left: 6px;
-  font-size: 0.6875rem;
-  color: var(--muted);
-  vertical-align: middle;
-  transition: color 0.15s ease;
-}
-
-.variables-header.is-sorted .sort-arrow {
-  color: var(--accent);
-}
-
-.variables-row {
-  transition: background 0.15s ease;
-}
-
-.variables-row:nth-child(even) {
-  background: var(--row-even-bg);
-}
-
-.variables-row:hover {
+.environment-title.is-renamable:hover {
   background: var(--hover-bg);
 }
 
-.variables-cell {
+.environment-title-input {
+  background: var(--input-bg);
+  border-color: var(--selected-border);
+  outline: none;
+}
+
+.variables-order {
+  display: inline-flex;
+  gap: 2px;
+}
+
+.add-button {
+  flex: 0 0 auto;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  width: 30px;
+  height: 30px;
   padding: 0;
-  border-bottom: 1px solid var(--glass-border);
+  color: var(--muted);
+  background: transparent;
+  border: none;
+  border-radius: 6px;
+  cursor: pointer;
+  transition:
+    background 0.12s ease,
+    color 0.12s ease;
+  --wails-draggable: no-drag;
+}
+
+.add-button svg {
+  width: 17px;
+  height: 17px;
+}
+
+.add-button:hover {
+  color: var(--text);
+  background: var(--hover-highlight);
+}
+
+.add-button.is-active {
+  color: var(--accent);
+}
+
+.variables-col--handle {
+  width: 28px;
+}
+
+.variables-col--key {
+  width: 40%;
+}
+
+.variables-col--action {
+  width: 64px;
+}
+
+.variables-cell--handle {
+  text-align: center;
+}
+
+.row-handle {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 20px;
+  height: 24px;
+  color: var(--muted);
+  cursor: grab;
+  opacity: 0;
+  transition: opacity 0.15s ease;
+  --wails-draggable: no-drag;
+}
+
+.row-handle svg {
+  width: 16px;
+  height: 16px;
+  fill: currentColor;
+}
+
+.variables-row:hover .row-handle,
+.variables-row.cdk-drag-preview .row-handle {
+  opacity: 1;
+}
+
+// The dragged row is lifted out of the table, so it lays out its own columns.
+.variables-row.cdk-drag-preview {
+  display: table;
+  table-layout: fixed;
+  background: var(--surface-solid);
+  box-shadow: 0 8px 24px var(--shadow);
+
+  .variables-cell--handle {
+    width: 28px;
+  }
+
+  .variables-cell--key {
+    width: 40%;
+  }
+
+  .variables-cell--action {
+    width: 64px;
+  }
+}
+
+.variables-row.cdk-drag-placeholder {
+  opacity: 0.3;
+}
+
+// The dragged row follows the pointer untouched; only the rows it passes slide.
+.cdk-drop-list-dragging:not(.is-dropped) .variables-row:not(.cdk-drag-placeholder, .cdk-drag-preview) {
+  transition: transform 0.1s ease-out;
+}
+
+.variables-row:hover > .variables-cell {
+  background-color: var(--row-tint);
+}
+
+// The 3px above and below the field keeps rows as tall as the environment list's.
+.variables-cell {
+  padding: 3px 0;
   vertical-align: middle;
+}
+
+.variables-cell--value {
+  padding-left: 4px;
+}
+
+.variables-cell > .variables-input,
+.secret-value {
+  height: calc(var(--row) - 6px);
+  border: 1px solid var(--glass-border);
+  border-radius: 6px;
+  background: var(--input-bg);
+}
+
+.secret-value .variables-input {
+  height: 100%;
 }
 
 .secrets-locked {
@@ -276,9 +465,9 @@
   display: inline-flex;
   align-items: center;
   justify-content: center;
-  width: 28px;
-  height: 28px;
-  margin-right: var(--s-1);
+  width: 20px;
+  height: 20px;
+  margin-right: 2px;
   padding: 0;
   color: var(--muted);
   background: transparent;
@@ -343,7 +532,8 @@
 
 .variables-input {
   width: 100%;
-  padding: var(--s-2) var(--s-3);
+  height: var(--row);
+  padding: 0 var(--s-2);
   background: transparent;
   border: none;
   color: var(--text);
@@ -352,18 +542,30 @@
   transition: background 0.15s ease;
 }
 
-.variables-input:focus {
-  background: var(--hover-bg);
+
+.variables-input.has-error {
+  padding-right: 26px;
 }
 
-.variables-input.is-invalid {
-  box-shadow: inset 0 -2px 0 var(--danger-solid);
+.variables-cell--key {
+  position: relative;
 }
 
-.variables-key-error {
-  padding: 0 var(--s-3) var(--s-2);
+// Sits inside the key's cell, so it never covers another field; its message is
+// the tooltip.
+.key-error {
+  position: absolute;
+  top: 50%;
+  right: 6px;
+  display: inline-flex;
   color: var(--danger-text);
-  font-size: 0.75rem;
+  transform: translateY(-50%);
+  cursor: help;
+}
+
+.key-error svg {
+  width: 15px;
+  height: 15px;
 }
 
 .variables-input::placeholder {
